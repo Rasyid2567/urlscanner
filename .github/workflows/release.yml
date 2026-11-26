@@ -81,11 +81,11 @@ jobs:
 
       - name: Publish package to npm
         env:
-          NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+          NPM_TOKEN: ${{ secrets.URLSCANNER }}
+          NODE_AUTH_TOKEN: ${{ secrets.URLSCANNER }}
         run: |
           if [ -z "$NPM_TOKEN" ]; then
-            echo "::notice::NPM_TOKEN secret is not configured; skipping npm publish. Add NPM_TOKEN in Repository Settings -> Secrets and variables -> Actions."
+            echo "::notice::URLSCANNER secret is not configured; skipping npm publish. Add URLSCANNER in Repository Settings -> Secrets and variables -> Actions."
             exit 0
           fi
           npm ci

@@ -6,11 +6,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [1.0.0] - 2026-11-26
+
 ### Added
-- Cross-platform native System Tray integration (`systray2`) for Linux (Wayland/X11), Windows (10/11 `.ico` + `windowsHide`), and macOS with **Open Dashboard** and **Quit** menu items, plus `--no-tray` flag.
-- Original URLScanner Teal SVG brand mark & favicon, removing macOS-style traffic light dots.
-- Automatic detection of an already-running URLScanner daemon on the target port to prevent `EADDRINUSE` crashes when re-opening the Choose Interface menu.
-- Collapsible Job History rows and wide-screen (`1920x1080`) aligned layout on **Pivot & Import**.
+- **Zero-setup CLI, TUI & Web UI** powered by built-in `node:sqlite`, Hono, React 19, Vite, and Tailwind CSS v4.
+- **Cross-Platform System Tray** (`systray2`) on Linux (Wayland/X11), Windows (10/11 `.ico` + `windowsHide`), and macOS with **Open Dashboard** and **Quit** menu actions, plus `--no-tray`.
+- **1-Hop Seed Pivoting (OSINT):** CRT.sh Certificate Transparency scraper, URLScan.io Search API v1 (no key required; optional key in Settings), HTML/Redirect/AMP outbound link extractor, and 1-click row pivoting.
+- **Bulk Import & PSL Normalizer:** `tldts` eTLD+1 normalization with `allowPrivateDomains: true` and strict `UNIQUE(normalized_domain)` deduplication.
+- **Layered Auto-Validator & Scorer:** Parallel HTTP checks, parking page detection, 3-layer TrustPositif/ISP block detection (HTTP signature + configurable ID filter DNS + 1-click TrustPositif blocklist sync), safe `cf_challenge` manual tagging, and weighted 0–100 content scoring.
+- **Multi-language Workbench (`EN / ID / ES / JA`)** with Calm Teal brand identity, Light/Dark themes, keyboard triage shortcuts, Detail Inspector Drawer, collapsible Job History (SSE), and TXT/CSV export.
+- **Graceful Daemon Re-attach:** Re-running `urlscanner` while a daemon is active opens the **Choose Interface** menu cleanly without `EADDRINUSE` crashes.
+- **GitHub Actions CI & Automated Release Workflows** across Linux, Windows, and macOS.
 
 ### Fixed
 - Avoided leading wildcard queries on URLScan.io when no API key is configured (`HTTP 403` fix) and unified backend job logs in English.
@@ -18,7 +24,4 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ## [0.1.0] - 2026-11-26
 
 ### Added
-- Zero-setup CLI, Interactive Terminal UI, Background Daemon, and React Web UI (`node:sqlite`, Hono, Vite, Tailwind CSS v4).
-- 1-hop Seed Pivoting (CRT.sh, URLScan.io Search API v1, HTML/Redirect/AMP outbound extractor) and Bulk Import with `tldts` PSL normalization.
-- Layered Validator (HTTP status, parking detection, 3-layer TrustPositif/ISP block detection, safe `cf_challenge` tagging) and configurable 0-100 keyword scorer.
-- Multi-language Web UI (`EN / ID / ES / JA`) with Light/Dark theme, keyboard triage shortcuts, Detail Inspector Drawer, and TXT/CSV export.
+- Initial preview release published to npm.

@@ -140,7 +140,9 @@ export function Shell({
               <span className="text-[16px] font-semibold leading-tight tracking-tight text-[var(--text)]">
                 URLScanner
               </span>
-              <span className="mono mt-0.5 text-[11px] text-[var(--muted)]">v0.1.0</span>
+              <span className="mono mt-0.5 text-[11px] text-[var(--muted)]">
+                v{__APP_VERSION__}
+              </span>
             </div>
           </div>
           <button

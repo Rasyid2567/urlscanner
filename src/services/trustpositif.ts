@@ -1,6 +1,6 @@
 import { Resolver } from 'node:dns/promises';
 import { parse } from 'tldts';
-import { ISP_SINKHOLE_IPS } from '../config.js';
+import { APP_VERSION, ISP_SINKHOLE_IPS } from '../config.js';
 import type { AppDatabase } from '../db.js';
 
 export interface DnsBlockCheckResult {
@@ -125,7 +125,7 @@ export class TrustPositifService {
     try {
       const resp = await fetchFn(sourceUrl, {
         signal: controller.signal,
-        headers: { 'User-Agent': 'URLScanner/0.1.0' },
+        headers: { 'User-Agent': `URLScanner/${APP_VERSION}` },
       });
       if (!resp.ok) {
         throw new Error(`TrustPositif sync HTTP ${resp.status}`);

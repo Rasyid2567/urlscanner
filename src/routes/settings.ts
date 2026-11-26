@@ -1,0 +1,139 @@
+import { Hono } from 'hono';
+import type { AppContext } from '../server.js';
+
+export function createSettingsRouter(ctx: AppContext): Hono {
+  const app = new Hono();
+
+  app.get('/', (c) => {
+    return c.json({
+      settings: ctx.db.getSettings(),
+      trustpositif_count: ctx.trustPositif.getCount(),
+    });
+  });
+
+  app.put('/', async (c) => {
+    const body = (await c.req.json().catch(() => ({}))) as Record<string, unknown>;
+    const patch: Record<string, unknown> = {};
+
+    if (body.copy_format === 'https' || body.copy_format === 'bare') {
+      patch.copy_format = body.copy_format;
+    }
+    if (typeof body.concurrency === 'number' && body.concurrency >= 1 && body.concurrency <= 60) {
+      patch.concurrency = body.concurrency;
+    }
+    if (typeof body.timeout_ms === 'number' && body.timeout_ms >= 2000 && body.timeout_ms <= 30000) {
+      patch.timeout_ms = body.timeout_ms;
+    }
+    if (typeof body.claimer_name === 'string') {
+      patch.claimer_name = body.claimer_name.trim() || 'me';
+    }
+    if (typeof body.urlscan_api_key === 'string') {
+      patch.urlscan_api_key = body.urlscan_api_key.trim();
+    }
+    if (typeof body.dns_check_enabled === 'boolean') {
+      patch.dns_check_enabled = body.dns_check_enabled;
+    }
+    if (typeof body.dns_filter_server === 'string') {
+      patch.dns_filter_server = body.dns_filter_server.trim();
+    }
+    if (typeof body.trustpositif_source_url === 'string' && body.trustpositif_source_url.trim()) {
+      patch.trustpositif_source_url = body.trustpositif_source_url.trim();
+    }
+
+    const updated = ctx.db.setSettings(patch);
+    return c.json({ settings: updated });
+  });
+
+  // Keywords CRUD
+  app.get('/keywords', (c) => {
+    return c.json({ keywords: ctx.db.listKeywords(false) });
+  });
+
+  app.post('/keywords', async (c) => {
+    const body = (await c.req.json().catch(() => ({}))) as {
+      term?: string;
+      category?: string;
+      weight?: number;
+    };
+    if (!body.term || !body.term.trim()) {
+      return c.json({ error: 'Kata kunci wajib diisi' }, 400);
+    }
+    try {
+      const keyword = ctx.db.addKeyword(
+        body.term,
+        body.category ?? 'judol',
+        Number(body.weight ?? 15)
+      );
+      return c.json({ keyword }, 201);
+    } catch {
+      return c.json({ error: 'Kata kunci sudah ada' }, 409);
+    }
+  });
+
+  app.put('/keywords/:id', async (c) => {
+    const id = Number.parseInt(c.req.param('id'), 10);
+    if (Number.isNaN(id)) return c.json({ error: 'ID tidak valid' }, 400);
+    const body = (await c.req.json().catch(() => ({}))) as {
+      term?: string;
+      category?: string;
+      weight?: number;
+      enabled?: boolean;
+    };
+    const updated = ctx.db.updateKeyword(id, body);
+    if (!updated) return c.json({ error: 'Keyword tidak ditemukan' }, 404);
+    return c.json({ keyword: updated });
+  });
+
+  app.delete('/keywords/:id', (c) => {
+    const id = Number.parseInt(c.req.param('id'), 10);
+    if (Number.isNaN(id)) return c.json({ error: 'ID tidak valid' }, 400);
+    const ok = ctx.db.deleteKeyword(id);
+    if (!ok) return c.json({ error: 'Keyword tidak ditemukan' }, 404);
+    return c.json({ deleted: true });
+  });
+
+  // Blacklist CRUD
+  app.get('/blacklist', (c) => {
+    return c.json({ blacklist: ctx.db.listBlacklist() });
+  });
+
+  app.post('/blacklist', async (c) => {
+    const body = (await c.req.json().catch(() => ({}))) as {
+      domain?: string;
+      reason?: string;
+    };
+    if (!body.domain || !body.domain.trim()) {
+      return c.json({ error: 'Domain blacklist wajib diisi' }, 400);
+    }
+    const item = ctx.db.addBlacklist(body.domain, body.reason ?? 'custom');
+    return c.json({ item }, 201);
+  });
+
+  app.delete('/blacklist/:id', (c) => {
+    const id = Number.parseInt(c.req.param('id'), 10);
+    if (Number.isNaN(id)) return c.json({ error: 'ID tidak valid' }, 400);
+    const ok = ctx.db.deleteBlacklist(id);
+    if (!ok) return c.json({ error: 'Blacklist tidak ditemukan' }, 404);
+    return c.json({ deleted: true });
+  });
+
+  // TrustPositif Sync
+  app.get('/trustpositif/status', (c) => {
+    const settings = ctx.db.getSettings();
+    return c.json({
+      count: ctx.trustPositif.getCount(),
+      last_sync: settings.trustpositif_last_sync,
+      source_url: settings.trustpositif_source_url,
+    });
+  });
+
+  app.post('/trustpositif/sync', async (c) => {
+    const body = (await c.req.json().catch(() => ({}))) as { source_url?: string };
+    const settings = ctx.db.getSettings();
+    const url = (body.source_url || settings.trustpositif_source_url).trim();
+    const job = ctx.jobs.startTrustPositifSyncJob(url);
+    return c.json({ job });
+  });
+
+  return app;
+}

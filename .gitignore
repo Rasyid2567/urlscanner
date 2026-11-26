@@ -1,0 +1,15 @@
+node_modules/
+dist/
+.urlscanner/
+*.db
+*.db-wal
+*.db-shm
+*.tgz
+*.log
+*.pid
+.playwright-mcp/
+.DS_Store
+Thumbs.db
+coverage/
+.env
+.env.*

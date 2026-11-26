@@ -1,0 +1,50 @@
+name: Bug Report
+description: Report an issue or unexpected behavior in URLScanner
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: Thank you for reporting an issue! Please fill out the details below so we can reproduce it.
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened?
+      description: Clear summary of the bug.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: Exact commands or UI steps to reproduce the issue.
+      placeholder: |
+        1. Run `npx @rasyid2567/urlscanner`
+        2. Select ...
+        3. Observe error ...
+    validations:
+      required: true
+  - type: dropdown
+    id: os
+    attributes:
+      label: Operating System
+      options:
+        - Linux (Wayland / Hyprland / Sway)
+        - Linux (X11)
+        - Linux (Headless / SSH)
+        - Windows 10 / 11
+        - macOS
+    validations:
+      required: true
+  - type: input
+    id: node_version
+    attributes:
+      label: Node.js & URLScanner Version
+      placeholder: "e.g. Node v22.14.0 / urlscanner v0.1.0"
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Relevant Logs / Error Output
+      render: text

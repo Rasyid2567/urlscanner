@@ -1,0 +1,73 @@
+{
+  "name": "@rasyid2567/urlscanner",
+  "version": "0.1.0",
+  "description": "Local zero-setup URL scanner, OSINT seed pivoter, layered Komdigi/ISP block validator, and triage workbench",
+  "type": "module",
+  "license": "MIT",
+  "author": "Rasyid2567",
+  "homepage": "https://github.com/Rasyid2567/urlscanner#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Rasyid2567/urlscanner.git"
+  },
+  "bugs": {
+    "url": "https://github.com/Rasyid2567/urlscanner/issues"
+  },
+  "bin": {
+    "urlscanner": "dist/cli.js"
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
+  "engines": {
+    "node": ">=22.5.0"
+  },
+  "keywords": [
+    "url-scanner",
+    "osint",
+    "crtsh",
+    "urlscan",
+    "trustpositif",
+    "triage",
+    "cli"
+  ],
+  "scripts": {
+    "dev": "concurrently \"tsx watch src/cli.ts --no-menu --no-open\" \"vite --config web/vite.config.ts\"",
+    "build:server": "tsup",
+    "build:web": "vite build --config web/vite.config.ts",
+    "build": "npm run build:server && npm run build:web",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "prepublishOnly": "npm run build && npm test"
+  },
+  "dependencies": {
+    "@hono/node-server": "^1.13.7",
+    "cheerio": "^1.0.0",
+    "hono": "^4.7.4",
+    "systray2": "^2.1.4",
+    "tldts": "^7.0.3",
+    "undici": "^7.4.0"
+  },
+  "devDependencies": {
+    "@tailwindcss/vite": "^4.0.9",
+    "@types/node": "^22.13.8",
+    "@types/react": "^19.0.10",
+    "@types/react-dom": "^19.0.14",
+    "@vitejs/plugin-react": "^4.3.4",
+    "concurrently": "^9.1.2",
+    "lucide-react": "^0.477.0",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0",
+    "tailwindcss": "^4.0.9",
+    "tsup": "^8.4.0",
+    "tsx": "^4.19.3",
+    "typescript": "^5.8.2",
+    "vite": "^6.2.0",
+    "vitest": "^3.0.7"
+  }
+}

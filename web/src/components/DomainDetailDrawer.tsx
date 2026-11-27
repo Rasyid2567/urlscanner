@@ -130,6 +130,12 @@ export function DomainDetailDrawer({
                     {domain.source_type}
                     {domain.source_seed ? ` (${domain.source_seed})` : ''}
                   </div>
+                  {(domain.pivot_depth > 0 || domain.parent_domain) && (
+                    <div className="mono mt-0.5 truncate text-[11px] text-[var(--muted)]">
+                      {t('drawerHop')} {domain.pivot_depth}
+                      {domain.parent_domain ? ` · ${t('drawerParent')}: ${domain.parent_domain}` : ''}
+                    </div>
+                  )}
                 </div>
               </div>
               {domain.detection_notes && (

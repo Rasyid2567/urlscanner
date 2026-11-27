@@ -1,4 +1,4 @@
-import { useState, type ChangeEvent, type FormEvent } from 'react';
+import { useEffect, useState, type ChangeEvent, type FormEvent } from 'react';
 import {
   Activity,
   Check,
@@ -8,6 +8,7 @@ import {
   FileUp,
   Layers,
   Play,
+  Square,
   Upload,
 } from 'lucide-react';
 import { api } from '../api/client';
@@ -18,19 +19,44 @@ import type { IngestBulkResult, JobItem, PivotSource } from '../types';
 interface IntakePageProps {
   jobs: JobItem[];
   onJobStarted: () => void;
+  onCancelJob: (jobId: string) => void;
   notify: (text: string, tone?: ToastMessage['tone']) => void;
 }
 
-export function IntakePage({ jobs, onJobStarted, notify }: IntakePageProps) {
+export function IntakePage({ jobs, onJobStarted, onCancelJob, notify }: IntakePageProps) {
   const { t } = useI18n();
   const [seed, setSeed] = useState('');
   const [sources, setSources] = useState<PivotSource[]>(['crtsh', 'urlscan', 'html']);
+  const [deepEnabled, setDeepEnabled] = useState(true);
+  const [maxDepth, setMaxDepth] = useState(5);
+  const [maxDomains, setMaxDomains] = useState(500);
+  const [minScore, setMinScore] = useState(25);
   const [pivotBusy, setPivotBusy] = useState(false);
 
   const [rawText, setRawText] = useState('');
+  const [bulkAutoPivot, setBulkAutoPivot] = useState(false);
   const [bulkBusy, setBulkBusy] = useState(false);
   const [bulkResult, setBulkResult] = useState<IngestBulkResult | null>(null);
   const [expandedJobs, setExpandedJobs] = useState<Record<string, boolean>>({});
+
+  useEffect(() => {
+    let active = true;
+    api
+      .getSettings()
+      .then((res) => {
+        if (!active) return;
+        setDeepEnabled(res.settings.auto_pivot_default);
+        setMaxDepth(res.settings.auto_pivot_max_depth);
+        setMaxDomains(res.settings.auto_pivot_max_domains);
+        setMinScore(res.settings.auto_pivot_min_score);
+      })
+      .catch(() => {
+        // Keep defaults
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const toggleSource = (src: PivotSource) => {
     setSources((prev) => (prev.includes(src) ? prev.filter((s) => s !== src) : [...prev, src]));
@@ -52,7 +78,16 @@ export function IntakePage({ jobs, onJobStarted, notify }: IntakePageProps) {
     }
     setPivotBusy(true);
     try {
-      const res = await api.startPivot({ seed: seed.trim(), sources });
+      const res = await api.startPivot({
+        seed: seed.trim(),
+        sources,
+        deep: {
+          enabled: deepEnabled,
+          max_depth: maxDepth,
+          max_domains: maxDomains,
+          min_score_to_expand: minScore,
+        },
+      });
       notify(`${t('toastPivotStarted')} "${res.job.target}"`, 'success');
       setSeed('');
       onJobStarted();
@@ -68,7 +103,7 @@ export function IntakePage({ jobs, onJobStarted, notify }: IntakePageProps) {
     if (!rawText.trim()) return;
     setBulkBusy(true);
     try {
-      const res = await api.ingestBulkText(rawText);
+      const res = await api.ingestBulkText(rawText, undefined, bulkAutoPivot);
       setBulkResult(res);
       notify(
         `${t('toastImportDone')} ${res.inserted} ${t('bulkStatNew')}, ${res.duplicates} ${t('bulkStatDup')}`,
@@ -88,7 +123,7 @@ export function IntakePage({ jobs, onJobStarted, notify }: IntakePageProps) {
     if (!file) return;
     setBulkBusy(true);
     try {
-      const res = await api.ingestBulkFile(file);
+      const res = await api.ingestBulkFile(file, '', bulkAutoPivot);
       setBulkResult(res);
       notify(`${t('toastFileImported')} ${file.name} (${res.inserted} ${t('bulkStatNew')})`, 'success');
       onJobStarted();
@@ -187,6 +222,87 @@ export function IntakePage({ jobs, onJobStarted, notify }: IntakePageProps) {
                 })}
               </div>
             </div>
+
+            <div className="space-y-2.5 rounded-[10px] border border-[var(--rule)] bg-[var(--ground)] p-3.5">
+              <button
+                type="button"
+                onClick={() => setDeepEnabled((v) => !v)}
+                aria-pressed={deepEnabled}
+                className="flex w-full items-start gap-3 text-left"
+              >
+                <span
+                  className={`mt-0.5 flex size-[18px] shrink-0 items-center justify-center rounded-[6px] transition-colors ${
+                    deepEnabled
+                      ? 'bg-[var(--primary)] text-white'
+                      : 'border border-[var(--input-border)] bg-[var(--input-bg)] text-transparent'
+                  }`}
+                >
+                  <Check size={12} strokeWidth={2.5} />
+                </span>
+                <span className="min-w-0">
+                  <span className="block text-[13px] font-medium text-[var(--text)]">
+                    {t('pivotRecursiveLabel')}
+                  </span>
+                  <span className="mt-0.5 block text-[11.5px] leading-snug text-[var(--muted)]">
+                    {t('pivotRecursiveHint')}
+                  </span>
+                </span>
+              </button>
+
+              {deepEnabled && (
+                <div className="grid grid-cols-3 gap-2.5 border-t border-[var(--rule)] pt-2.5">
+                  <div>
+                    <label className="mb-1 block text-[11px] font-medium text-[var(--muted)]">
+                      {t('pivotMaxDepthLabel')}
+                    </label>
+                    <input
+                      type="number"
+                      min={0}
+                      max={20}
+                      value={maxDepth}
+                      onChange={(e) => {
+                        const n = Number.parseInt(e.target.value, 10);
+                        setMaxDepth(Number.isNaN(n) ? 0 : Math.min(Math.max(n, 0), 20));
+                      }}
+                      className="control-input mono num h-8 w-full text-[12px]"
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-[11px] font-medium text-[var(--muted)]">
+                      {t('pivotMaxDomainsLabel')}
+                    </label>
+                    <input
+                      type="number"
+                      min={10}
+                      max={5000}
+                      step={10}
+                      value={maxDomains}
+                      onChange={(e) => {
+                        const n = Number.parseInt(e.target.value, 10);
+                        setMaxDomains(Number.isNaN(n) ? 10 : Math.min(Math.max(n, 10), 5000));
+                      }}
+                      className="control-input mono num h-8 w-full text-[12px]"
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-[11px] font-medium text-[var(--muted)]">
+                      {t('pivotMinScoreLabel')}
+                    </label>
+                    <input
+                      type="number"
+                      min={0}
+                      max={100}
+                      value={minScore}
+                      onChange={(e) => {
+                        const n = Number.parseInt(e.target.value, 10);
+                        setMinScore(Number.isNaN(n) ? 0 : Math.min(Math.max(n, 0), 100));
+                      }}
+                      className="control-input mono num h-8 w-full text-[12px]"
+                    />
+                  </div>
+                </div>
+              )}
+            </div>
           </div>
 
           <div className="mt-5 flex items-center justify-end border-t border-[var(--rule)] pt-4">
@@ -270,7 +386,16 @@ export function IntakePage({ jobs, onJobStarted, notify }: IntakePageProps) {
             )}
           </div>
 
-          <div className="mt-5 flex items-center justify-end border-t border-[var(--rule)] pt-4">
+          <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-[var(--rule)] pt-4">
+            <label className="flex cursor-pointer items-center gap-2 text-[12.5px] text-[var(--muted)]">
+              <input
+                type="checkbox"
+                checked={bulkAutoPivot}
+                onChange={(e) => setBulkAutoPivot(e.target.checked)}
+                className="h-4 w-4 accent-[var(--accent)]"
+              />
+              <span>{t('bulkAutoPivotLabel')}</span>
+            </label>
             <button type="submit" disabled={bulkBusy || !rawText.trim()} className="btn-primary">
               {bulkBusy ? <Upload size={15} /> : <Play size={15} />}
               {bulkBusy ? t('btnProcessing') : t('btnImportValidate')}
@@ -325,12 +450,19 @@ export function IntakePage({ jobs, onJobStarted, notify }: IntakePageProps) {
                               ? 'var(--accent)'
                               : job.status === 'completed'
                                 ? 'var(--positive)'
-                                : 'var(--negative)',
+                                : job.status === 'cancelled'
+                                  ? 'var(--warning)'
+                                  : 'var(--negative)',
                         }}
                       />
                       <span className="shrink-0 rounded-md bg-[var(--surface-2)] px-2 py-0.5 text-[11px] font-semibold tracking-wide text-[var(--text)]">
                         {job.job_type.toUpperCase()}
                       </span>
+                      {job.status === 'cancelled' && (
+                        <span className="shrink-0 rounded-md bg-[var(--surface-2)] px-1.5 py-0.5 text-[10.5px] font-medium text-[var(--muted)]">
+                          {t('jobCancelled')}
+                        </span>
+                      )}
                       <span className="mono truncate text-[13px] font-medium text-[var(--text)]">
                         {job.target || '—'}
                       </span>
@@ -354,6 +486,27 @@ export function IntakePage({ jobs, onJobStarted, notify }: IntakePageProps) {
                       {job.logs.length > 0 && (
                         <span className="num text-[11.5px] text-[var(--faint)]">
                           {job.logs.length} {t('jobLogs')}
+                        </span>
+                      )}
+                      {job.status === 'running' && (
+                        <span
+                          role="button"
+                          tabIndex={0}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            onCancelJob(job.id);
+                          }}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter' || e.key === ' ') {
+                              e.preventDefault();
+                              e.stopPropagation();
+                              onCancelJob(job.id);
+                            }
+                          }}
+                          className="inline-flex items-center gap-1 rounded-md border border-[var(--negative)]/40 bg-[var(--negative)]/10 px-2 py-0.5 text-[11px] font-semibold text-[var(--negative)] hover:bg-[var(--negative)]/20"
+                        >
+                          <Square size={9} fill="currentColor" />
+                          {t('btnStopJob')}
                         </span>
                       )}
                     </div>

@@ -1,6 +1,6 @@
 {
   "name": "@rasyid2567/urlscanner",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Local zero-setup URL scanner, OSINT seed pivoter, layered Komdigi/ISP block validator, and triage workbench",
   "type": "module",
   "license": "MIT",

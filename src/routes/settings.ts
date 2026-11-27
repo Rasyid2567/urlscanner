@@ -39,6 +39,41 @@ export function createSettingsRouter(ctx: AppContext): Hono {
     if (typeof body.trustpositif_source_url === 'string' && body.trustpositif_source_url.trim()) {
       patch.trustpositif_source_url = body.trustpositif_source_url.trim();
     }
+    if (typeof body.auto_pivot_default === 'boolean') {
+      patch.auto_pivot_default = body.auto_pivot_default;
+    }
+    if (
+      typeof body.auto_pivot_max_depth === 'number' &&
+      !Number.isNaN(body.auto_pivot_max_depth) &&
+      body.auto_pivot_max_depth >= 0 &&
+      body.auto_pivot_max_depth <= 20
+    ) {
+      patch.auto_pivot_max_depth = Math.trunc(body.auto_pivot_max_depth);
+    }
+    if (
+      typeof body.auto_pivot_max_domains === 'number' &&
+      !Number.isNaN(body.auto_pivot_max_domains) &&
+      body.auto_pivot_max_domains >= 10 &&
+      body.auto_pivot_max_domains <= 5000
+    ) {
+      patch.auto_pivot_max_domains = Math.trunc(body.auto_pivot_max_domains);
+    }
+    if (
+      typeof body.auto_pivot_min_score === 'number' &&
+      !Number.isNaN(body.auto_pivot_min_score) &&
+      body.auto_pivot_min_score >= 0 &&
+      body.auto_pivot_min_score <= 100
+    ) {
+      patch.auto_pivot_min_score = Math.trunc(body.auto_pivot_min_score);
+    }
+    if (
+      typeof body.auto_pivot_osint_delay_ms === 'number' &&
+      !Number.isNaN(body.auto_pivot_osint_delay_ms) &&
+      body.auto_pivot_osint_delay_ms >= 200 &&
+      body.auto_pivot_osint_delay_ms <= 5000
+    ) {
+      patch.auto_pivot_osint_delay_ms = Math.trunc(body.auto_pivot_osint_delay_ms);
+    }
 
     const updated = ctx.db.setSettings(patch);
     return c.json({ settings: updated });

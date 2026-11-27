@@ -221,6 +221,106 @@ export function SettingsPage({
             />
           </div>
 
+          <div className="space-y-3 border-t border-[var(--rule)] pt-4">
+            <div className="text-[13.5px] font-semibold text-[var(--text)]">
+              {t('setDeepPivotTitle')}
+            </div>
+            <label className="flex cursor-pointer items-center justify-between rounded-md border border-[var(--border)] bg-[var(--ground)] px-3 py-2.5 text-[13px]">
+              <span>{t('setDeepPivotDefault')}</span>
+              <input
+                type="checkbox"
+                checked={settings.auto_pivot_default}
+                onChange={(e) =>
+                  setSettings({ ...settings, auto_pivot_default: e.target.checked })
+                }
+                className="h-4 w-4 accent-[var(--accent)]"
+              />
+            </label>
+
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <div>
+                <label className="mb-1.5 block text-[12.5px] font-medium">
+                  {t('setDeepPivotMaxDepth')}
+                </label>
+                <input
+                  type="number"
+                  min={0}
+                  max={20}
+                  value={settings.auto_pivot_max_depth}
+                  onChange={(e) => {
+                    const n = Number.parseInt(e.target.value, 10);
+                    setSettings({
+                      ...settings,
+                      auto_pivot_max_depth: Number.isNaN(n) ? 0 : Math.min(Math.max(n, 0), 20),
+                    });
+                  }}
+                  className="control-input mono num w-full"
+                />
+              </div>
+              <div>
+                <label className="mb-1.5 block text-[12.5px] font-medium">
+                  {t('setDeepPivotMaxDomains')}
+                </label>
+                <input
+                  type="number"
+                  min={10}
+                  max={5000}
+                  step={10}
+                  value={settings.auto_pivot_max_domains}
+                  onChange={(e) => {
+                    const n = Number.parseInt(e.target.value, 10);
+                    setSettings({
+                      ...settings,
+                      auto_pivot_max_domains: Number.isNaN(n) ? 10 : Math.min(Math.max(n, 10), 5000),
+                    });
+                  }}
+                  className="control-input mono num w-full"
+                />
+              </div>
+              <div>
+                <label className="mb-1.5 block text-[12.5px] font-medium">
+                  {t('setDeepPivotMinScore')}
+                </label>
+                <input
+                  type="number"
+                  min={0}
+                  max={100}
+                  value={settings.auto_pivot_min_score}
+                  onChange={(e) => {
+                    const n = Number.parseInt(e.target.value, 10);
+                    setSettings({
+                      ...settings,
+                      auto_pivot_min_score: Number.isNaN(n) ? 0 : Math.min(Math.max(n, 0), 100),
+                    });
+                  }}
+                  className="control-input mono num w-full"
+                />
+              </div>
+              <div>
+                <label className="mb-1.5 block text-[12.5px] font-medium">
+                  {t('setDeepPivotDelay')}
+                </label>
+                <input
+                  type="number"
+                  min={200}
+                  max={5000}
+                  step={100}
+                  value={settings.auto_pivot_osint_delay_ms}
+                  onChange={(e) => {
+                    const n = Number.parseInt(e.target.value, 10);
+                    setSettings({
+                      ...settings,
+                      auto_pivot_osint_delay_ms: Number.isNaN(n)
+                        ? 800
+                        : Math.min(Math.max(n, 200), 5000),
+                    });
+                  }}
+                  className="control-input mono num w-full"
+                />
+              </div>
+            </div>
+          </div>
+
           <div className="flex justify-end border-t border-[var(--rule)] pt-4">
             <button type="submit" disabled={saving} className="btn-primary">
               <Save size={14} />

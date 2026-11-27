@@ -20,6 +20,8 @@ export type SourceType =
   | 'seed_crtsh'
   | 'seed_urlscan'
   | 'seed_html'
+  | 'pivot_outbound'
+  | 'pivot_redirect'
   | 'bulk_import'
   | 'manual';
 
@@ -54,6 +56,8 @@ export interface DomainRow {
   outbound_links_json: string;
   source_type: SourceType;
   source_seed: string | null;
+  parent_domain: string | null;
+  pivot_depth: number;
   health_status: HealthStatus;
   triage_status: TriageStatus;
   http_status: number | null;
@@ -80,6 +84,8 @@ export interface DomainItem {
   outbound_links: OutboundLink[];
   source_type: SourceType;
   source_seed: string | null;
+  parent_domain: string | null;
+  pivot_depth: number;
   health_status: HealthStatus;
   triage_status: TriageStatus;
   http_status: number | null;
@@ -116,7 +122,7 @@ export interface JobRow {
   id: string;
   job_type: 'pivot' | 'validate' | 'bulk_import' | 'trustpositif_sync';
   target: string | null;
-  status: 'running' | 'completed' | 'failed';
+  status: 'running' | 'completed' | 'failed' | 'cancelled';
   total_items: number;
   processed_items: number;
   found_new: number;
@@ -131,7 +137,7 @@ export interface JobItem {
   id: string;
   job_type: 'pivot' | 'validate' | 'bulk_import' | 'trustpositif_sync';
   target: string | null;
-  status: 'running' | 'completed' | 'failed';
+  status: 'running' | 'completed' | 'failed' | 'cancelled';
   total_items: number;
   processed_items: number;
   found_new: number;
@@ -156,6 +162,16 @@ export interface BlacklistRow {
   reason: string;
 }
 
+export interface DeepPivotConfig {
+  enabled: boolean;
+  max_depth: number; // 0 = unlimited, 1..20
+  max_domains: number; // 10..5000
+  min_score_to_expand: number; // 0..100
+  expand_priority_links: boolean;
+  expand_redirects: boolean;
+  osint_delay_ms: number; // 200..5000
+}
+
 export interface SettingsMap {
   copy_format: 'https' | 'bare';
   concurrency: number;
@@ -166,6 +182,11 @@ export interface SettingsMap {
   dns_filter_server: string;
   trustpositif_source_url: string;
   trustpositif_last_sync: string;
+  auto_pivot_default: boolean;
+  auto_pivot_max_depth: number;
+  auto_pivot_max_domains: number;
+  auto_pivot_min_score: number;
+  auto_pivot_osint_delay_ms: number;
 }
 
 export interface IngestBulkResult {

@@ -52,12 +52,22 @@ export function App() {
     }
   };
 
+  const handleCancelJob = async (jobId: string) => {
+    try {
+      const res = await api.cancelJob(jobId);
+      notify(`${t('toastJobStopped')} ${res.job.target || res.job.id}`);
+    } catch (err) {
+      notify(err instanceof Error ? err.message : t('toastJobStopFailed'), 'error');
+    }
+  };
+
   return (
     <Shell
       activeTab={activeTab}
       onTabChange={setActiveTab}
       counts={counts}
       activeJob={activeJob}
+      onCancelJob={handleCancelJob}
       theme={theme}
       onToggleTheme={toggleTheme}
     >
@@ -78,6 +88,7 @@ export function App() {
         <IntakePage
           jobs={jobs}
           onJobStarted={() => setRefreshTick((tick) => tick + 1)}
+          onCancelJob={(jobId) => void handleCancelJob(jobId)}
           notify={notify}
         />
       )}

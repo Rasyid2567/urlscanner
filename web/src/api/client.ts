@@ -1,5 +1,6 @@
 import type {
   BlacklistRow,
+  DeepPivotConfig,
   DomainItem,
   HealthStatus,
   IngestBulkResult,
@@ -97,24 +98,31 @@ export const api = {
     return `/api/domains/export?${params.toString()}`;
   },
 
-  ingestBulkText: (raw_text: string, source_seed?: string) =>
+  ingestBulkText: (raw_text: string, source_seed?: string, auto_pivot?: boolean) =>
     request<IngestBulkResult>('/api/ingest/bulk', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ raw_text, source_seed }),
+      body: JSON.stringify({ raw_text, source_seed, auto_pivot }),
     }),
 
-  ingestBulkFile: (file: File, raw_text = '') => {
+  ingestBulkFile: (file: File, raw_text = '', auto_pivot = false) => {
     const form = new FormData();
     form.append('file', file);
     if (raw_text) form.append('raw_text', raw_text);
+    if (auto_pivot) form.append('auto_pivot', 'true');
     return request<IngestBulkResult>('/api/ingest/bulk', {
       method: 'POST',
       body: form,
     });
   },
 
-  startPivot: (payload: { seed?: string; domain_id?: number; sources?: PivotSource[] }) =>
+  startPivot: (payload: {
+    seed?: string;
+    seeds?: string[];
+    domain_id?: number;
+    sources?: PivotSource[];
+    deep?: boolean | Partial<DeepPivotConfig>;
+  }) =>
     request<{ job: JobItem }>('/api/ingest/pivot', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -122,6 +130,9 @@ export const api = {
     }),
 
   listJobs: () => request<{ jobs: JobItem[] }>('/api/jobs'),
+
+  cancelJob: (id: string) =>
+    request<{ job: JobItem }>(`/api/jobs/${id}/cancel`, { method: 'POST' }),
 
   getSettings: () =>
     request<{ settings: SettingsMap; trustpositif_count: number }>('/api/settings'),

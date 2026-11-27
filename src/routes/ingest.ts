@@ -1,9 +1,44 @@
 import { Hono } from 'hono';
 import type { AppContext } from '../server.js';
 import { extractUrlsFromText, normalizeCandidate } from '../services/normalizer.js';
-import type { IngestBulkResult, PivotSource } from '../types.js';
+import type { DeepPivotConfig, IngestBulkResult, PivotSource } from '../types.js';
 
 const ALL_SOURCES: PivotSource[] = ['crtsh', 'urlscan', 'html'];
+
+function sanitizeSources(raw: unknown): PivotSource[] {
+  if (!Array.isArray(raw)) return ALL_SOURCES;
+  const valid = raw.filter((s): s is PivotSource => ALL_SOURCES.includes(s as PivotSource));
+  return valid.length > 0 ? valid : ALL_SOURCES;
+}
+
+function sanitizeDeepConfig(raw: unknown): Partial<DeepPivotConfig> | undefined {
+  if (typeof raw === 'boolean') {
+    return { enabled: raw };
+  }
+  if (!raw || typeof raw !== 'object') return undefined;
+  const obj = raw as Record<string, unknown>;
+  const out: Partial<DeepPivotConfig> = {};
+  if (typeof obj.enabled === 'boolean') out.enabled = obj.enabled;
+  if (typeof obj.max_depth === 'number' && !Number.isNaN(obj.max_depth)) {
+    out.max_depth = obj.max_depth;
+  }
+  if (typeof obj.max_domains === 'number' && !Number.isNaN(obj.max_domains)) {
+    out.max_domains = obj.max_domains;
+  }
+  if (typeof obj.min_score_to_expand === 'number' && !Number.isNaN(obj.min_score_to_expand)) {
+    out.min_score_to_expand = obj.min_score_to_expand;
+  }
+  if (typeof obj.expand_priority_links === 'boolean') {
+    out.expand_priority_links = obj.expand_priority_links;
+  }
+  if (typeof obj.expand_redirects === 'boolean') {
+    out.expand_redirects = obj.expand_redirects;
+  }
+  if (typeof obj.osint_delay_ms === 'number' && !Number.isNaN(obj.osint_delay_ms)) {
+    out.osint_delay_ms = obj.osint_delay_ms;
+  }
+  return out;
+}
 
 export function createIngestRouter(ctx: AppContext): Hono {
   const app = new Hono();
@@ -12,6 +47,9 @@ export function createIngestRouter(ctx: AppContext): Hono {
     let rawText = '';
     let sourceSeed: string | null = 'bulk_import';
     let autoValidate = true;
+    let autoPivot = false;
+    let sources: PivotSource[] = ALL_SOURCES;
+    let deepOverride: Partial<DeepPivotConfig> | undefined;
 
     const contentType = c.req.header('content-type') || '';
     if (contentType.includes('multipart/form-data')) {
@@ -25,15 +63,22 @@ export function createIngestRouter(ctx: AppContext): Hono {
         rawText += await fileField.text();
       }
       if (form.auto_validate === 'false') autoValidate = false;
+      if (form.auto_pivot === 'true') autoPivot = true;
     } else {
       const body = (await c.req.json().catch(() => ({}))) as {
         raw_text?: string;
         source_seed?: string;
         auto_validate?: boolean;
+        auto_pivot?: boolean;
+        sources?: string[];
+        deep?: boolean | Partial<DeepPivotConfig>;
       };
       rawText = body.raw_text ?? '';
       if (body.source_seed) sourceSeed = body.source_seed;
       if (body.auto_validate === false) autoValidate = false;
+      if (body.auto_pivot === true) autoPivot = true;
+      sources = sanitizeSources(body.sources);
+      deepOverride = sanitizeDeepConfig(body.deep);
     }
 
     if (!rawText.trim()) {
@@ -80,7 +125,15 @@ export function createIngestRouter(ctx: AppContext): Hono {
     }
 
     let jobId: string | null = null;
-    if (autoValidate && insertedIds.length > 0) {
+    if (autoPivot && insertedIds.length > 0) {
+      const job = ctx.jobs.startPivotJob({
+        seed: sourceSeed || 'bulk_import',
+        initialDomainIds: insertedIds,
+        sources,
+        deep: { ...deepOverride, enabled: true },
+      });
+      jobId = job.id;
+    } else if (autoValidate && insertedIds.length > 0) {
       const job = ctx.jobs.startValidationJob(
         insertedIds,
         `Bulk Import (${insertedIds.length} domain)`
@@ -104,11 +157,16 @@ export function createIngestRouter(ctx: AppContext): Hono {
   app.post('/pivot', async (c) => {
     const body = (await c.req.json().catch(() => ({}))) as {
       seed?: string;
+      seeds?: string[];
       domain_id?: number;
       sources?: string[];
+      deep?: boolean | Partial<DeepPivotConfig>;
     };
 
     let seed = (body.seed ?? '').trim();
+    const seeds = Array.isArray(body.seeds)
+      ? body.seeds.map((s) => (typeof s === 'string' ? s.trim() : '')).filter(Boolean)
+      : undefined;
     let knownIp: string | null = null;
     let knownTitle: string | null = null;
 
@@ -122,23 +180,24 @@ export function createIngestRouter(ctx: AppContext): Hono {
       knownTitle = existing.page_title;
     }
 
+    if (!seed && seeds && seeds.length > 0) {
+      seed = seeds.length === 1 ? seeds[0]! : `${seeds[0]} (+${seeds.length - 1})`;
+    }
+
     if (!seed) {
       return c.json({ error: 'Seed URL/brand atau domain_id wajib diisi' }, 400);
     }
 
-    const requestedSources = Array.isArray(body.sources)
-      ? body.sources.filter((s): s is PivotSource =>
-          ALL_SOURCES.includes(s as PivotSource)
-        )
-      : ALL_SOURCES;
-    const sources: PivotSource[] =
-      requestedSources.length > 0 ? requestedSources : ALL_SOURCES;
+    const sources = sanitizeSources(body.sources);
+    const deep = sanitizeDeepConfig(body.deep);
 
     const job = ctx.jobs.startPivotJob({
       seed,
+      seeds,
       sources,
       knownIp,
       knownTitle,
+      deep,
     });
 
     return c.json({ job });

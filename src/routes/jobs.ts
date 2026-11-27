@@ -9,6 +9,15 @@ export function createJobsRouter(ctx: AppContext): Hono {
     return c.json({ jobs: ctx.db.listJobs(25) });
   });
 
+  app.post('/:id/cancel', (c) => {
+    const id = c.req.param('id');
+    const job = ctx.jobs.cancelJob(id);
+    if (!job) {
+      return c.json({ error: 'Job tidak ditemukan' }, 404);
+    }
+    return c.json({ job });
+  });
+
   app.get('/stream', (c) => {
     return streamSSE(c, async (stream) => {
       let alive = true;

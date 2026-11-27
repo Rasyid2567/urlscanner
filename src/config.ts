@@ -1,4 +1,4 @@
-export const APP_VERSION = '1.0.0';
+export const APP_VERSION = '1.1.0';
 export const DEFAULT_PORT = 3847;
 export const DEFAULT_HOST = '127.0.0.1';
 
@@ -179,6 +179,59 @@ export const DEFAULT_BLACKLIST_DOMAINS: Array<{ domain: string; reason: string }
   { domain: 'adobe.com', reason: 'vendor' },
 ];
 
+export const GENERIC_BRAND_STOPWORDS = new Set([
+  'www',
+  'amp',
+  'app',
+  'web',
+  'site',
+  'link',
+  'login',
+  'daftar',
+  'register',
+  'masuk',
+  'play',
+  'game',
+  'slot',
+  'togel',
+  'casino',
+  'vip',
+  'pro',
+  'live',
+  'info',
+  'page',
+  'pages',
+  'blog',
+  'news',
+  'home',
+  'main',
+  'alt',
+  'cdn',
+  'api',
+  'shop',
+  'store',
+  'online',
+  'official',
+  'portal',
+  'index',
+  'redirect',
+  'short',
+  'bonus',
+  'promo',
+  'member',
+  'user',
+  'auth',
+  'static',
+  'assets',
+  'media',
+  'img',
+  'cdn1',
+  'cdn2',
+  'demo',
+  'test',
+  'dev',
+]);
+
 export const DEFAULT_SETTINGS_RAW: Record<string, string> = {
   copy_format: 'https',
   concurrency: '20',
@@ -190,6 +243,11 @@ export const DEFAULT_SETTINGS_RAW: Record<string, string> = {
   trustpositif_source_url:
     'https://raw.githubusercontent.com/alsyundawy/TrustPositif/main/alsyundawy_gambling_v2.txt',
   trustpositif_last_sync: '',
+  auto_pivot_default: 'true',
+  auto_pivot_max_depth: '5',
+  auto_pivot_max_domains: '500',
+  auto_pivot_min_score: '25',
+  auto_pivot_osint_delay_ms: '800',
 };
 
 export const ISP_BLOCK_URL_PATTERNS = [

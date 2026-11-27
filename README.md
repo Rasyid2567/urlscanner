@@ -5,7 +5,7 @@
 [![Node.js >= 22.5](https://img.shields.io/badge/node-%3E%3D22.5.0-0d9488)](https://nodejs.org/)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-Zero-setup local **URL Scanner**, **1-Hop OSINT Seed Pivoter**, **Layered Block Validator**, and **Triage Workbench** built with 100% pure Node.js & TypeScript (`node:sqlite`, Hono, React 19, Vite, Tailwind CSS v4). Runs locally with Web UI, Interactive Terminal UI, and a cross-platform System Tray daemon.
+Zero-setup local **URL Scanner**, **Recursive Deep OSINT Seed Pivoter**, **Layered Block Validator**, and **Triage Workbench** built with 100% pure Node.js & TypeScript (`node:sqlite`, Hono, React 19, Vite, Tailwind CSS v4). Runs locally with Web UI, Interactive Terminal UI, and a cross-platform System Tray daemon.
 
 ---
 
@@ -43,10 +43,12 @@ Running `urlscanner` opens the **Choose Interface** launcher:
 
 ## Key Features
 
-- **1-Hop Seed Pivoting (OSINT):**
+- **Seed Pivoting & Recursive Deep Auto-Pivot (OSINT):**
+  - **Multi-Hop BFS Auto-Pivot** — Optional recursive wave-by-wave discovery that follows redirects, outbound links, and OSINT mirrors with automatic brand/IP/title deduplication and configurable guardrails (`max_depth`, `max_domains`, `min_score`)
   - **CRT.sh Scraper** — Pulls related domains from Certificate Transparency logs
   - **URLScan.io API v1 Search** — Searches indexed domains/titles/IPs (works without an API key; optional API key in Settings enables leading-wildcard searches)
   - **HTML, Redirect & AMP Extractor** — Traces 301/302 redirects, `amphtml`/`canonical`, and outbound Login/Register/Alt links while stripping CDNs and static assets
+  - **Bulk Import Auto-Pivot & Live Stop** — Optionally chain recursive pivoting onto bulk imports and cancel running jobs at any time
   - **1-Click Pivot** directly from any domain row or archive item
 - **Bulk Import & PSL URL Normalizer:**
   - `tldts` eTLD+1 normalization with `allowPrivateDomains: true` (`*.pages.dev`, `*.blogspot.com`, `*.netlify.app`, etc. remain separate)

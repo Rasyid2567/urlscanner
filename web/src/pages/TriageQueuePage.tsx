@@ -413,6 +413,11 @@ export function TriageQueuePage({
                                 {item.http_status}
                               </span>
                             )}
+                            {item.pivot_depth > 0 && (
+                              <span className="num rounded bg-[var(--raised)] px-1.5 py-0.5 text-[10.5px] font-medium text-[var(--muted)]">
+                                H{item.pivot_depth}
+                              </span>
+                            )}
                           </div>
                           <div className="mt-0.5 truncate text-[12.5px] text-[var(--muted)]">
                             {item.page_title || item.detection_notes || t('noTitle')}

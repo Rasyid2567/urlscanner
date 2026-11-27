@@ -154,7 +154,7 @@ function detectParking(finalUrl: string, titleLower: string, bodyLower: string):
   return null;
 }
 
-function extractMetaRefreshUrl(html: string, baseUrl: string): string | null {
+export function extractMetaRefreshUrl(html: string, baseUrl: string): string | null {
   const $ = cheerio.load(html);
   const content = $('meta[http-equiv="refresh" i]').attr('content');
   if (!content) return null;

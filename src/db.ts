@@ -43,6 +43,8 @@ export function rowToDomainItem(row: DomainRow): DomainItem {
     outbound_links: safeJsonParse<OutboundLink[]>(row.outbound_links_json, []),
     source_type: row.source_type,
     source_seed: row.source_seed,
+    parent_domain: row.parent_domain ?? null,
+    pivot_depth: row.pivot_depth ?? 0,
     health_status: row.health_status,
     triage_status: row.triage_status,
     http_status: row.http_status,
@@ -117,6 +119,8 @@ export class AppDatabase {
         outbound_links_json TEXT NOT NULL DEFAULT '[]',
         source_type TEXT NOT NULL,
         source_seed TEXT,
+        parent_domain TEXT,
+        pivot_depth INTEGER NOT NULL DEFAULT 0,
         health_status TEXT NOT NULL DEFAULT 'pending',
         triage_status TEXT NOT NULL DEFAULT 'new',
         http_status INTEGER,
@@ -178,7 +182,19 @@ export class AppDatabase {
       );
     `);
 
+    this.migrateSchema();
     this.seedDefaults();
+  }
+
+  private migrateSchema(): void {
+    const cols = this.db.prepare('PRAGMA table_info(domains)').all() as Array<{ name: string }>;
+    const names = new Set(cols.map((c) => c.name));
+    if (!names.has('parent_domain')) {
+      this.db.exec('ALTER TABLE domains ADD COLUMN parent_domain TEXT');
+    }
+    if (!names.has('pivot_depth')) {
+      this.db.exec('ALTER TABLE domains ADD COLUMN pivot_depth INTEGER NOT NULL DEFAULT 0');
+    }
   }
 
   private seedDefaults(): void {
@@ -225,18 +241,22 @@ export class AppDatabase {
     original_url: string;
     source_type: SourceType;
     source_seed?: string | null;
+    parent_domain?: string | null;
+    pivot_depth?: number;
     health_status?: HealthStatus;
   }): { inserted: boolean; id: number | null } {
     const stmt = this.db.prepare(`
       INSERT OR IGNORE INTO domains (
-        normalized_domain, original_url, source_type, source_seed, health_status
-      ) VALUES (?, ?, ?, ?, ?)
+        normalized_domain, original_url, source_type, source_seed, parent_domain, pivot_depth, health_status
+      ) VALUES (?, ?, ?, ?, ?, ?, ?)
     `);
     const info = stmt.run(
       input.normalized_domain,
       input.original_url,
       input.source_type,
       input.source_seed ?? null,
+      input.parent_domain ?? null,
+      input.pivot_depth ?? 0,
       input.health_status ?? 'pending'
     );
     if (info.changes > 0) {
@@ -522,7 +542,7 @@ export class AppDatabase {
   updateJob(
     id: string,
     patch: {
-      status?: 'running' | 'completed' | 'failed';
+      status?: 'running' | 'completed' | 'failed' | 'cancelled';
       total_items?: number;
       processed_items?: number;
       found_new?: number;
@@ -563,7 +583,7 @@ export class AppDatabase {
   appendJobLog(id: string, message: string): JobItem | null {
     const cur = this.getJob(id);
     if (!cur) return null;
-    const logs = [...cur.logs, `[${new Date().toISOString().slice(11, 19)}] ${message}`].slice(-80);
+    const logs = [...cur.logs, `[${new Date().toISOString().slice(11, 19)}] ${message}`].slice(-300);
     this.db
       .prepare('UPDATE jobs SET log_json = ? WHERE id = ?')
       .run(JSON.stringify(logs), id);
@@ -592,10 +612,20 @@ export class AppDatabase {
     const map: Record<string, string> = { ...DEFAULT_SETTINGS_RAW };
     for (const r of rows) map[r.key] = r.value;
 
+    const parseBoundedInt = (
+      raw: string | undefined,
+      fallback: number,
+      min: number,
+      max: number
+    ): number => {
+      const n = Number.parseInt(raw ?? '', 10);
+      return Number.isNaN(n) ? fallback : Math.min(Math.max(n, min), max);
+    };
+
     return {
       copy_format: map.copy_format === 'bare' ? 'bare' : 'https',
-      concurrency: Math.min(Math.max(Number.parseInt(map.concurrency, 10) || 20, 1), 60),
-      timeout_ms: Math.min(Math.max(Number.parseInt(map.timeout_ms, 10) || 10000, 2000), 30000),
+      concurrency: parseBoundedInt(map.concurrency, 20, 1, 60),
+      timeout_ms: parseBoundedInt(map.timeout_ms, 10000, 2000, 30000),
       claimer_name: map.claimer_name || 'me',
       urlscan_api_key: map.urlscan_api_key || '',
       dns_check_enabled: map.dns_check_enabled !== 'false',
@@ -603,6 +633,11 @@ export class AppDatabase {
       trustpositif_source_url:
         map.trustpositif_source_url || DEFAULT_SETTINGS_RAW.trustpositif_source_url,
       trustpositif_last_sync: map.trustpositif_last_sync || '',
+      auto_pivot_default: map.auto_pivot_default !== 'false',
+      auto_pivot_max_depth: parseBoundedInt(map.auto_pivot_max_depth, 5, 0, 20),
+      auto_pivot_max_domains: parseBoundedInt(map.auto_pivot_max_domains, 500, 10, 5000),
+      auto_pivot_min_score: parseBoundedInt(map.auto_pivot_min_score, 25, 0, 100),
+      auto_pivot_osint_delay_ms: parseBoundedInt(map.auto_pivot_osint_delay_ms, 800, 200, 5000),
     };
   }
 

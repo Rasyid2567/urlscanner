@@ -214,6 +214,26 @@ const en = {
   tpDnsServerLabel: 'Indonesian Filter DNS IP',
   btnSaveConfig: 'Save Configuration',
   toastTpSyncStarted: 'TrustPositif sync started in background',
+
+  // Deep Auto-Pivot
+  pivotRecursiveLabel: 'Recursive Auto-Pivot (All the way to roots)',
+  pivotRecursiveHint: 'Automatically follow relevant redirects, outbound links, and OSINT mirrors wave by wave until exhausted or limits are reached.',
+  pivotMaxDepthLabel: 'Max Depth (0 = ∞)',
+  pivotMaxDomainsLabel: 'Max Domains',
+  pivotMinScoreLabel: 'Min Score',
+  bulkAutoPivotLabel: 'Auto Deep Pivot discovered URLs',
+  btnStopJob: 'Stop',
+  jobCancelled: 'Stopped',
+  toastJobStopped: 'Stopped job:',
+  toastJobStopFailed: 'Failed to stop job',
+  drawerHop: 'Hop',
+  drawerParent: 'Parent',
+  setDeepPivotTitle: 'Deep Auto-Pivot Defaults',
+  setDeepPivotDefault: 'Enable Recursive Auto-Pivot by default',
+  setDeepPivotMaxDepth: 'Default Max Depth (0 = unlimited)',
+  setDeepPivotMaxDomains: 'Default Max Domains per Job',
+  setDeepPivotMinScore: 'Min Confidence Score to Expand',
+  setDeepPivotDelay: 'OSINT Request Delay (ms)',
 } as const;
 
 export type TranslationKey = keyof typeof en;
@@ -417,6 +437,25 @@ const id: Record<TranslationKey, string> = {
   tpDnsServerLabel: 'IP DNS Filter Indonesia',
   btnSaveConfig: 'Simpan Konfigurasi',
   toastTpSyncStarted: 'Sinkronisasi TrustPositif dimulai di background',
+
+  pivotRecursiveLabel: 'Auto-Pivot Rekursif (Sampai ke Akar-akarnya)',
+  pivotRecursiveHint: 'Otomatis lanjut pivot ke redirect, link keluar relevan, dan mirror OSINT tiap hop sampai habis atau kena batas.',
+  pivotMaxDepthLabel: 'Max Kedalaman (0 = ∞)',
+  pivotMaxDomainsLabel: 'Max Domain',
+  pivotMinScoreLabel: 'Skor Minimal',
+  bulkAutoPivotLabel: 'Otomatis Deep Pivot URL hasil import',
+  btnStopJob: 'Stop',
+  jobCancelled: 'Dihentikan',
+  toastJobStopped: 'Job dihentikan:',
+  toastJobStopFailed: 'Gagal menghentikan job',
+  drawerHop: 'Hop',
+  drawerParent: 'Induk',
+  setDeepPivotTitle: 'Default Deep Auto-Pivot',
+  setDeepPivotDefault: 'Aktifkan Auto-Pivot Rekursif secara default',
+  setDeepPivotMaxDepth: 'Default Max Kedalaman (0 = tanpa batas)',
+  setDeepPivotMaxDomains: 'Default Max Domain per Job',
+  setDeepPivotMinScore: 'Skor Minimal untuk Lanjut Pivot',
+  setDeepPivotDelay: 'Jeda Request OSINT (ms)',
 };
 
 const es: Record<TranslationKey, string> = {
@@ -618,6 +657,25 @@ const es: Record<TranslationKey, string> = {
   tpDnsServerLabel: 'IP DNS Filtro Indonesia',
   btnSaveConfig: 'Guardar Configuración',
   toastTpSyncStarted: 'Sincronización de TrustPositif iniciada en segundo plano',
+
+  pivotRecursiveLabel: 'Auto-Pivot Recursivo (Hasta la raíz)',
+  pivotRecursiveHint: 'Sigue automáticamente redirecciones, enlaces salientes y espejos OSINT ola por ola hasta agotarlos.',
+  pivotMaxDepthLabel: 'Profundidad Máx (0 = ∞)',
+  pivotMaxDomainsLabel: 'Dominios Máx',
+  pivotMinScoreLabel: 'Puntuación Mín',
+  bulkAutoPivotLabel: 'Auto Deep Pivot en URLs importadas',
+  btnStopJob: 'Detener',
+  jobCancelled: 'Detenido',
+  toastJobStopped: 'Tarea detenida:',
+  toastJobStopFailed: 'Error al detener tarea',
+  drawerHop: 'Salto',
+  drawerParent: 'Origen',
+  setDeepPivotTitle: 'Valores por Defecto Deep Auto-Pivot',
+  setDeepPivotDefault: 'Activar Auto-Pivot Recursivo por defecto',
+  setDeepPivotMaxDepth: 'Profundidad Máxima (0 = ilimitado)',
+  setDeepPivotMaxDomains: 'Máximo de Dominios por Tarea',
+  setDeepPivotMinScore: 'Puntuación Mínima para Expandir',
+  setDeepPivotDelay: 'Retardo OSINT (ms)',
 };
 
 const ja: Record<TranslationKey, string> = {
@@ -819,6 +877,25 @@ const ja: Record<TranslationKey, string> = {
   tpDnsServerLabel: 'フィルタDNS IP',
   btnSaveConfig: '設定を保存',
   toastTpSyncStarted: 'バックグラウンドでTrustPositif同期を開始しました',
+
+  pivotRecursiveLabel: '再帰オートピボット（ルートまで自動追跡）',
+  pivotRecursiveHint: 'リダイレクト・外部リンク・関連OSINTミラーを上限まで自動で多段追跡します。',
+  pivotMaxDepthLabel: '最大深度 (0 = ∞)',
+  pivotMaxDomainsLabel: '最大ドメイン数',
+  pivotMinScoreLabel: '最小スコア',
+  bulkAutoPivotLabel: 'インポートURLを自動でDeep Pivotする',
+  btnStopJob: '停止',
+  jobCancelled: '停止済',
+  toastJobStopped: 'ジョブを停止:',
+  toastJobStopFailed: 'ジョブ停止に失敗',
+  drawerHop: 'ホップ',
+  drawerParent: '親ドメイン',
+  setDeepPivotTitle: 'Deep Auto-Pivot デフォルト設定',
+  setDeepPivotDefault: '再帰オートピボットをデフォルトで有効化',
+  setDeepPivotMaxDepth: 'デフォルト最大深度 (0 = 無制限)',
+  setDeepPivotMaxDomains: '1ジョブあたりの最大ドメイン数',
+  setDeepPivotMinScore: '展開する最小スコア',
+  setDeepPivotDelay: 'OSINT リクエスト間隔 (ms)',
 };
 
 export const TRANSLATIONS: Record<LangCode, Record<TranslationKey, string>> = {

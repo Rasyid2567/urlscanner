@@ -6,6 +6,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-11-27
+
+### Added
+- **Recursive Deep Auto-Pivot (Multi-Hop BFS):** Wave-by-wave discovery across redirects, outbound links, CRT.sh certificates, and URLScan.io IP/title mirrors until root domains are reached or configured limits are met.
+- **Session Deduplication & Guardrails:** Deduplicates repeated CRT.sh brand, URLScan IP, and title queries per session, filters generic brand stopwords and ISP/parking noise, enforces configurable `osint_delay_ms`, `max_depth` (`0` = unlimited), `max_domains`, and `min_score_to_expand`.
+- **Bulk Import Auto-Pivot & Live Job Cancellation:** Optional `auto_pivot` chaining on bulk imports, `POST /api/jobs/:id/cancel` endpoint, and Stop buttons in the Sidebar and Job History.
+- **Domain Lineage Tracking:** Persists `pivot_depth` and `parent_domain` with automatic SQLite schema migration (`PRAGMA table_info`) and displays hop/parent metadata in the Triage Queue and Detail Inspector Drawer.
+
 ## [1.0.0] - 2026-11-26
 
 ### Added

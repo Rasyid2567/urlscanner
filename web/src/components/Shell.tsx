@@ -7,6 +7,7 @@ import {
   Menu,
   Moon,
   Settings,
+  Square,
   Sun,
   X,
 } from 'lucide-react';
@@ -23,6 +24,7 @@ interface ShellProps {
   onTabChange: (tab: NavTab) => void;
   counts: QueueCounts | null;
   activeJob: JobItem | null;
+  onCancelJob?: (jobId: string) => void;
   theme: ThemeMode;
   onToggleTheme: () => void;
   children: ReactNode;
@@ -33,6 +35,7 @@ export function Shell({
   onTabChange,
   counts,
   activeJob,
+  onCancelJob,
   theme,
   onToggleTheme,
   children,
@@ -172,13 +175,26 @@ export function Shell({
       {activeJob && (
         <div className="border-t border-[var(--rule)] p-4">
           <div className="panel-section p-3">
-            <div className="flex items-center justify-between text-[12px]">
-              <span className="max-w-[140px] truncate font-medium text-[var(--text)]">
+            <div className="flex items-center justify-between gap-2 text-[12px]">
+              <span className="max-w-[115px] truncate font-medium text-[var(--text)]">
                 {activeJob.job_type}: {activeJob.target}
               </span>
-              <span className="num text-[11px] font-semibold text-[var(--brand-500)]">
-                {activeJob.processed_items}/{activeJob.total_items || '?'}
-              </span>
+              <div className="flex items-center gap-1.5">
+                <span className="num text-[11px] font-semibold text-[var(--brand-500)]">
+                  {activeJob.processed_items}/{activeJob.total_items || '?'}
+                </span>
+                {onCancelJob && (
+                  <button
+                    type="button"
+                    onClick={() => onCancelJob(activeJob.id)}
+                    className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[10.5px] font-semibold text-[var(--negative)] hover:bg-[var(--negative)]/10"
+                    title={t('btnStopJob')}
+                  >
+                    <Square size={9} fill="currentColor" />
+                    {t('btnStopJob')}
+                  </button>
+                )}
+              </div>
             </div>
             <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-[var(--surface-3)]">
               <div

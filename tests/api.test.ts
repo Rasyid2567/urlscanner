@@ -133,4 +133,34 @@ describe('Hono API integration', () => {
 
     db.close();
   });
+
+  it('exports more than 1000 alive domains without truncation in TXT and CSV formats', async () => {
+    const db = new AppDatabase(':memory:');
+    const ctx = createContext(db);
+    const app = createApp(ctx, null);
+
+    for (let i = 0; i < 1050; i++) {
+      const domain = `export-test-${i}.com`;
+      const ins = db.insertDomainIgnore({
+        normalized_domain: domain,
+        original_url: `https://${domain}/`,
+        source_type: 'bulk_import',
+        source_seed: 'test',
+        health_status: 'alive',
+      });
+      expect(ins.inserted).toBe(true);
+    }
+
+    const txtResp = await app.request('/api/domains/export?format=txt&view=queue');
+    expect(txtResp.status).toBe(200);
+    const txtLines = (await txtResp.text()).trim().split('\n');
+    expect(txtLines).toHaveLength(1050);
+
+    const csvResp = await app.request('/api/domains/export?format=csv&view=queue');
+    expect(csvResp.status).toBe(200);
+    const csvLines = (await csvResp.text()).trim().split('\n');
+    expect(csvLines).toHaveLength(1051); // header + 1050 rows
+
+    db.close();
+  });
 });

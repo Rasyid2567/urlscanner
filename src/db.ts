@@ -89,6 +89,7 @@ export interface ListDomainsParams {
   sort?: 'confidence_desc' | 'newest' | 'domain_asc';
   limit?: number;
   offset?: number;
+  all?: boolean;
 }
 
 export class AppDatabase {
@@ -355,9 +356,13 @@ export class AppDatabase {
     const limit = Math.min(Math.max(params.limit ?? 100, 1), 1000);
     const offset = Math.max(params.offset ?? 0, 0);
 
-    const rows = this.db
-      .prepare(`SELECT * FROM domains ${whereSql} ${orderSql} LIMIT ? OFFSET ?`)
-      .all(...args, limit, offset) as unknown as DomainRow[];
+    const rows = (
+      params.all
+        ? this.db.prepare(`SELECT * FROM domains ${whereSql} ${orderSql}`).all(...args)
+        : this.db
+            .prepare(`SELECT * FROM domains ${whereSql} ${orderSql} LIMIT ? OFFSET ?`)
+            .all(...args, limit, offset)
+    ) as unknown as DomainRow[];
 
     return {
       items: rows.map(rowToDomainItem),

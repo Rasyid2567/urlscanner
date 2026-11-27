@@ -82,8 +82,7 @@ export function createDomainsRouter(ctx: AppContext): Hono {
       min_score: minScore,
       search,
       sort: 'confidence_desc',
-      limit: 1000,
-      offset: 0,
+      all: true,
     });
 
     const dateTag = new Date().toISOString().slice(0, 10);

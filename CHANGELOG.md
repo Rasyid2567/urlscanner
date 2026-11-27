@@ -6,6 +6,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [1.1.1] - 2026-11-27
+
+### Fixed
+- Removed the 1,000-row truncation cap on TXT and CSV domain exports (`GET /api/domains/export`) so all matching rows are exported.
+
 ## [1.1.0] - 2026-11-27
 
 ### Added

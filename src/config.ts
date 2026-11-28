@@ -1,4 +1,4 @@
-export const APP_VERSION = '1.1.1';
+export const APP_VERSION = '1.2.0';
 export const DEFAULT_PORT = 3847;
 export const DEFAULT_HOST = '127.0.0.1';
 

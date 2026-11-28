@@ -38,6 +38,7 @@ Running `urlscanner` opens the **Choose Interface** launcher:
 - **Web UI (Open in Browser)** — Opens the workbench at `http://localhost:3847`
 - **Terminal UI (Interactive CLI)** — Keyboard-driven triage directly in your terminal
 - **Hide to Tray (Background)** — Detaches to background with a native System Tray icon (**Open Dashboard** / **Quit**) on Linux, Windows & macOS
+- **Settings (Database)** — Switch between local **SQLite** and **Supabase Postgres**, test connectivity, or run safe-merge migrations right from the CLI
 
 ---
 
@@ -59,6 +60,9 @@ Running `urlscanner` opens the **Choose Interface** launcher:
   - Weighted scoring across `<title>`, meta description, headings, body text, domain patterns, and AMP/CTA signals with editable keywords in Settings
 - **Operational Web UI & Triage Workflow:**
   - Multi-language (**EN / ID / ES / JA**), **Light & Dark Mode**, status workflow (`new`, `claimed`, `submitted`, `valid`, `duplicate`, `rejected`), **1-Click Copy & Mark**, Detail Inspector Drawer, Filtered Archive, and TXT/CSV export
+- **Flexible Database Backend (SQLite & Supabase Postgres):**
+  - Choose between zero-setup local **SQLite** (`~/.urlscanner/scanner.db`) or a shared **Supabase Postgres** database via Connection String (`~/.urlscanner/config.json` or `URLSCANNER_DB_PROVIDER` / `URLSCANNER_DATABASE_URL`)
+  - Includes **Database Settings** in both the CLI Launcher and Web UI (`Settings → Database`) with connection testing, live hot-swap, and bidirectional safe-merge migration (`SQLite ↔ Supabase`)
 - **Cross-Platform System Tray:**
   - Native tray icon on **Linux (Wayland/X11)**, **Windows (10/11)**, and **macOS** with **Open Dashboard** and **Quit**, plus graceful headless fallback when `DISPLAY`/`WAYLAND_DISPLAY` is absent or `--no-tray` is passed
 

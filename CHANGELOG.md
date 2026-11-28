@@ -6,6 +6,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-11-29
+
+### Added
+- **SQLite & Supabase Postgres Support:** Unified async `DatabaseAdapter` allowing direct use of local `node:sqlite` or a shared Supabase Postgres database via Connection String (`config.json` + `URLSCANNER_DB_PROVIDER` / `URLSCANNER_DATABASE_URL` env overrides), covering all 6 tables including chunked `UNNEST` TrustPositif sync.
+- **CLI Launcher Database Settings & Startup Recovery:** Added `Settings (Database: SQLite | Supabase)` to the `Choose Interface` menu for provider switching, URI configuration (password-masked), connection testing, and safe-merge migrations, plus automatic recovery routing if Supabase is unreachable on startup.
+- **Web UI Database Tab & Bidirectional Migration:** Added a localized (`EN / ID / ES / JA`) **Database** tab in Settings with live backend hot-swap, connection latency checks, and bidirectional safe-merge migration (`SQLite ↔ Supabase`).
+
 ## [1.1.1] - 2026-11-27
 
 ### Fixed

@@ -1,15 +1,21 @@
 import { APP_VERSION } from '../config.js';
+import type { DatabaseProvider } from '../db.js';
 import type { AppContext } from '../server.js';
 import { ANSI } from './ansi.js';
 import { openBrowser } from './browser.js';
 
-export type LauncherChoice = 'web' | 'tui' | 'daemon' | 'stop' | 'exit';
+export type LauncherChoice = 'web' | 'tui' | 'daemon' | 'settings' | 'stop' | 'exit';
 
-export function getMenuItems(_alreadyRunning = false): Array<{ key: LauncherChoice; label: string }> {
+export function getMenuItems(
+  _alreadyRunning = false,
+  dbProvider: DatabaseProvider = 'sqlite'
+): Array<{ key: LauncherChoice; label: string }> {
+  const dbLabel = dbProvider === 'supabase' ? 'Supabase' : 'SQLite';
   return [
     { key: 'web', label: 'Web UI (Open in Browser)' },
     { key: 'tui', label: 'Terminal UI (Interactive CLI)' },
     { key: 'daemon', label: 'Hide to Tray (Background)' },
+    { key: 'settings', label: `Settings (Database: ${dbLabel})` },
     { key: 'exit', label: 'Exit' },
   ];
 }
@@ -17,17 +23,20 @@ export function getMenuItems(_alreadyRunning = false): Array<{ key: LauncherChoi
 export function renderLauncherMenu(
   url: string,
   selectedIdx: number,
-  alreadyRunning = false
+  alreadyRunning = false,
+  dbProvider: DatabaseProvider = 'sqlite'
 ): string {
   const divider = `${ANSI.brand}============================================${ANSI.reset}`;
-  const items = getMenuItems(alreadyRunning);
+  const items = getMenuItems(alreadyRunning, dbProvider);
   const statusSuffix = alreadyRunning ? ` ${ANSI.dim}(running in background)${ANSI.reset}` : '';
+  const dbLabel = dbProvider === 'supabase' ? 'Supabase Postgres' : 'SQLite (Local)';
 
   const lines = [
     '',
     divider,
     `  ${ANSI.brand}${ANSI.bold}Choose Interface (v${APP_VERSION})${ANSI.reset}`,
     `  ● ${ANSI.dim}Server:${ANSI.reset} ${ANSI.green}${url}${ANSI.reset}${statusSuffix}`,
+    `  ● ${ANSI.dim}Database:${ANSI.reset} ${ANSI.cyan}${dbLabel}${ANSI.reset}`,
     divider,
     '',
   ];
@@ -46,18 +55,21 @@ export function renderLauncherMenu(
 
 export async function runLauncherMenu(
   url: string,
-  options?: { alreadyRunning?: boolean }
+  options?: { alreadyRunning?: boolean; dbProvider?: DatabaseProvider }
 ): Promise<LauncherChoice> {
   if (!process.stdin.isTTY || !process.stdout.isTTY) {
     return 'web';
   }
 
   const alreadyRunning = Boolean(options?.alreadyRunning);
-  const items = getMenuItems(alreadyRunning);
+  const dbProvider = options?.dbProvider ?? 'sqlite';
+  const items = getMenuItems(alreadyRunning, dbProvider);
   let selected = 0;
 
   const draw = () => {
-    process.stdout.write(ANSI.clearScreen + renderLauncherMenu(url, selected, alreadyRunning));
+    process.stdout.write(
+      ANSI.clearScreen + renderLauncherMenu(url, selected, alreadyRunning, dbProvider)
+    );
   };
 
   return new Promise<LauncherChoice>((resolve) => {
@@ -118,26 +130,34 @@ export async function runWebWaitingLoop(
     openBrowser(url);
   }
 
-  const draw = () => {
-    const counts = ctx.db.getQueueCounts();
-    const divider = `${ANSI.brand}============================================${ANSI.reset}`;
-    process.stdout.write(
-      ANSI.clearScreen +
-        [
-          '',
-          divider,
-          `  ${ANSI.brand}${ANSI.bold}URLScanner Dashboard Active (v${APP_VERSION})${ANSI.reset}`,
-          `  ● ${ANSI.dim}URL:${ANSI.reset} ${ANSI.green}${url}${ANSI.reset}`,
-          divider,
-          '',
-          `  Ready Queue (New)      : ${ANSI.bold}${counts.new_count}${ANSI.reset}`,
-          `  In Progress / Submitted: ${counts.claimed_count} / ${counts.submitted_count}`,
-          `  Manual Check (CF)      : ${counts.manual_count}`,
-          '',
-          `  ${ANSI.dim}[b] Open Browser  [t] Terminal UI  [m] Menu  [q] Exit${ANSI.reset}`,
-          '',
-        ].join('\n')
-    );
+  let drawing = false;
+  const draw = async () => {
+    if (drawing) return;
+    drawing = true;
+    try {
+      const counts = await ctx.db.getQueueCounts();
+      const divider = `${ANSI.brand}============================================${ANSI.reset}`;
+      process.stdout.write(
+        ANSI.clearScreen +
+          [
+            '',
+            divider,
+            `  ${ANSI.brand}${ANSI.bold}URLScanner Dashboard Active (v${APP_VERSION})${ANSI.reset}`,
+            `  ● ${ANSI.dim}URL:${ANSI.reset} ${ANSI.green}${url}${ANSI.reset}`,
+            `  ● ${ANSI.dim}DB :${ANSI.reset} ${ANSI.cyan}${ctx.db.provider === 'supabase' ? 'Supabase Postgres' : 'SQLite'}${ANSI.reset}`,
+            divider,
+            '',
+            `  Ready Queue (New)      : ${ANSI.bold}${counts.new_count}${ANSI.reset}`,
+            `  In Progress / Submitted: ${counts.claimed_count} / ${counts.submitted_count}`,
+            `  Manual Check (CF)      : ${counts.manual_count}`,
+            '',
+            `  ${ANSI.dim}[b] Open Browser  [t] Terminal UI  [m] Menu  [q] Exit${ANSI.reset}`,
+            '',
+          ].join('\n')
+      );
+    } finally {
+      drawing = false;
+    }
   };
 
   if (!process.stdin.isTTY) {
@@ -150,9 +170,11 @@ export async function runWebWaitingLoop(
     const stdin = process.stdin;
     stdin.setRawMode(true);
     stdin.resume();
-    draw();
+    void draw();
 
-    const timer = setInterval(draw, 3000);
+    const timer = setInterval(() => {
+      void draw();
+    }, 3000);
 
     const cleanup = () => {
       clearInterval(timer);

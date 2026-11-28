@@ -1,11 +1,16 @@
 import type {
   BlacklistRow,
+  ConnectionTestResult,
+  DatabaseInfo,
+  DatabaseProvider,
   DeepPivotConfig,
   DomainItem,
   HealthStatus,
   IngestBulkResult,
   JobItem,
   KeywordRow,
+  MigrationDirection,
+  MigrationResult,
   PivotSource,
   QueueCounts,
   SettingsMap,
@@ -183,5 +188,29 @@ export const api = {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ source_url }),
+    }),
+
+  getDatabaseSettings: () =>
+    request<{ database: DatabaseInfo; active_jobs: boolean }>('/api/settings/database'),
+
+  testDatabaseConnection: (payload: { provider?: DatabaseProvider; supabase_url?: string }) =>
+    fetch('/api/settings/database/test', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    }).then((r) => r.json() as Promise<ConnectionTestResult>),
+
+  updateDatabaseSettings: (payload: { provider: DatabaseProvider; supabase_url?: string }) =>
+    request<{ database: DatabaseInfo }>('/api/settings/database', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    }),
+
+  migrateDatabase: (payload: { direction: MigrationDirection; supabase_url?: string }) =>
+    request<{ result: MigrationResult }>('/api/settings/database/migrate', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
     }),
 };

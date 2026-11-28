@@ -4,9 +4,15 @@ import os from 'node:os';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
 import { APP_VERSION, DEFAULT_HOST, DEFAULT_PORT } from './config.js';
-import { AppDatabase } from './db.js';
+import {
+  createDatabase,
+  loadDatabaseConfig,
+  type DatabaseAdapter,
+  type DatabaseConfig,
+} from './db.js';
 import { createApp, createContext, startHttpServer } from './server.js';
 import { openBrowser } from './tui/browser.js';
+import { runDatabaseSettingsMenu } from './tui/dbSettings.js';
 import { runInteractiveTui } from './tui/interactive.js';
 import { runLauncherMenu, runWebWaitingLoop } from './tui/launcher.js';
 import { shouldEnableTray, startSystemTray, type TrayHandle } from './tui/tray.js';
@@ -222,12 +228,35 @@ async function main(): Promise<void> {
   const port = Number.parseInt(values.port || String(DEFAULT_PORT), 10) || DEFAULT_PORT;
   const displayHost = host === '127.0.0.1' ? 'localhost' : host;
 
-  const dbPath = path.join(dataDir, 'scanner.db');
-  const db = new AppDatabase(dbPath);
-  const ctx = createContext(db);
-  const app = createApp(ctx);
-
   const alreadyRunning = !values.daemon && (await checkExistingUrlScanner(host, port));
+
+  let dbConfig: DatabaseConfig = loadDatabaseConfig(dataDir);
+  let db: DatabaseAdapter;
+  while (true) {
+    try {
+      db = await createDatabase(dbConfig, dataDir);
+      break;
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      if (values.daemon || values['no-menu'] || !process.stdin.isTTY || !process.stdout.isTTY) {
+        console.error(`Failed to connect to ${dbConfig.provider} database: ${msg}`);
+        process.exit(1);
+      }
+      const res = await runDatabaseSettingsMenu({
+        dataDir,
+        initialConfig: dbConfig,
+        startupError: `Database connection failed (${dbConfig.provider}): ${msg}`,
+        recoveryMode: true,
+      });
+      dbConfig = res.config;
+      if (res.exitRequested) {
+        process.exit(0);
+      }
+    }
+  }
+
+  const ctx = await createContext(db, { dbConfig, dataDir });
+  const app = createApp(ctx);
 
   let started: Awaited<ReturnType<typeof startHttpServer>> | null = null;
   if (!alreadyRunning) {
@@ -242,7 +271,7 @@ async function main(): Promise<void> {
       } else {
         console.error(err);
       }
-      db.close();
+      await ctx.db.close().catch(() => {});
       process.exitCode = 1;
       return;
     }
@@ -278,11 +307,7 @@ async function main(): Promise<void> {
     if (values.daemon) {
       fs.rmSync(pidPath, { force: true });
     }
-    try {
-      db.close();
-    } catch {
-      // Ignore
-    }
+    void ctx.db.close().catch(() => {});
   };
 
   process.on('SIGINT', () => {
@@ -295,7 +320,9 @@ async function main(): Promise<void> {
   });
 
   if (values.daemon) {
-    console.log(`URLScanner v${APP_VERSION} listening on ${serverUrl} (DB: ${dbPath})`);
+    console.log(
+      `URLScanner v${APP_VERSION} listening on ${serverUrl} (DB: ${ctx.db.provider} · ${ctx.db.locationLabel})`
+    );
     trayHandle = await startSystemTray({
       serverUrl,
       port: activePort,
@@ -314,10 +341,12 @@ async function main(): Promise<void> {
       if (values.web && !values['no-open']) {
         openBrowser(serverUrl);
       }
-      db.close();
+      await ctx.db.close().catch(() => {});
       return;
     }
-    console.log(`URLScanner v${APP_VERSION} listening on ${serverUrl} (DB: ${dbPath})`);
+    console.log(
+      `URLScanner v${APP_VERSION} listening on ${serverUrl} (DB: ${ctx.db.provider} · ${ctx.db.locationLabel})`
+    );
     if (values.web && !values['no-open']) {
       openBrowser(serverUrl);
     }
@@ -329,7 +358,10 @@ async function main(): Promise<void> {
 
   while (true) {
     if (mode === 'menu') {
-      const choice = await runLauncherMenu(serverUrl, { alreadyRunning });
+      const choice = await runLauncherMenu(serverUrl, {
+        alreadyRunning,
+        dbProvider: ctx.dbConfig.provider,
+      });
       if (choice === 'exit') {
         shutdown();
         process.exit(0);
@@ -338,6 +370,28 @@ async function main(): Promise<void> {
         shutdown();
         await handleStop(dataDir);
         process.exit(0);
+      }
+      if (choice === 'settings') {
+        const res = await runDatabaseSettingsMenu({
+          dataDir,
+          initialConfig: ctx.dbConfig,
+          onApplyConfig: async (nextConfig) => {
+            if (alreadyRunning) {
+              const resp = await fetch(`http://${host}:${port}/api/settings/database`, {
+                method: 'PUT',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(nextConfig),
+              });
+              if (!resp.ok) {
+                const body = (await resp.json().catch(() => ({}))) as { error?: string };
+                throw new Error(body.error || `HTTP ${resp.status}`);
+              }
+            }
+            await ctx.switchDatabase(nextConfig);
+          },
+        });
+        ctx.dbConfig = res.config;
+        continue;
       }
       if (choice === 'daemon') {
         shutdown();

@@ -4,7 +4,14 @@ import { fileURLToPath } from 'node:url';
 import { serve, type ServerType } from '@hono/node-server';
 import { Hono } from 'hono';
 import { APP_VERSION } from './config.js';
-import type { AppDatabase } from './db.js';
+import {
+  createDatabase,
+  saveDatabaseConfig,
+  toDatabaseInfo,
+  type DatabaseAdapter,
+  type DatabaseConfig,
+  type DatabaseInfo,
+} from './db.js';
 import { createDomainsRouter } from './routes/domains.js';
 import { createIngestRouter } from './routes/ingest.js';
 import { createJobsRouter } from './routes/jobs.js';
@@ -13,9 +20,13 @@ import { JobManager } from './services/jobs.js';
 import { TrustPositifService } from './services/trustpositif.js';
 
 export interface AppContext {
-  db: AppDatabase;
+  db: DatabaseAdapter;
+  dbConfig: DatabaseConfig;
+  dataDir: string;
   trustPositif: TrustPositifService;
   jobs: JobManager;
+  getDatabaseInfo: () => DatabaseInfo;
+  switchDatabase: (nextConfig: DatabaseConfig) => Promise<DatabaseInfo>;
 }
 
 const MIME_TYPES: Record<string, string> = {
@@ -49,20 +60,64 @@ function resolveWebDistDir(): string | null {
   return null;
 }
 
-export function createContext(db: AppDatabase): AppContext {
+export async function createContext(
+  db: DatabaseAdapter,
+  opts?: { dbConfig?: DatabaseConfig; dataDir?: string }
+): Promise<AppContext> {
+  const dataDir =
+    opts?.dataDir ??
+    (db.locationLabel === ':memory:' ? ':memory:' : path.dirname(db.locationLabel));
+  const initialConfig: DatabaseConfig = opts?.dbConfig ?? {
+    provider: db.provider,
+    supabase_url: '',
+  };
+
   const trustPositif = new TrustPositifService(db);
+  await trustPositif.init();
   const jobs = new JobManager(db, trustPositif);
-  return { db, trustPositif, jobs };
+
+  const ctx: AppContext = {
+    db,
+    dbConfig: initialConfig,
+    dataDir,
+    trustPositif,
+    jobs,
+    getDatabaseInfo: () => toDatabaseInfo(ctx.dbConfig, ctx.dataDir),
+    switchDatabase: async (nextConfig: DatabaseConfig) => {
+      if (jobs.hasActiveJobs()) {
+        throw new Error('Cannot switch database while a scan or sync job is running');
+      }
+      const nextDb = await createDatabase(nextConfig, ctx.dataDir);
+      const prevDb = ctx.db;
+      ctx.db = nextDb;
+      ctx.dbConfig = {
+        provider: nextConfig.provider,
+        supabase_url: nextConfig.supabase_url.trim(),
+      };
+      await trustPositif.setDb(nextDb);
+      jobs.setDb(nextDb);
+      if (ctx.dataDir !== ':memory:') {
+        saveDatabaseConfig(ctx.dataDir, ctx.dbConfig);
+      }
+      if (prevDb !== nextDb) {
+        await prevDb.close().catch(() => {});
+      }
+      return ctx.getDatabaseInfo();
+    },
+  };
+
+  return ctx;
 }
 
 export function createApp(ctx: AppContext, webDistDir: string | null = resolveWebDistDir()): Hono {
   const app = new Hono();
 
-  app.get('/api/health', (c) => {
+  app.get('/api/health', async (c) => {
     return c.json({
       status: 'ok',
       version: APP_VERSION,
-      counts: ctx.db.getQueueCounts(),
+      db_provider: ctx.db.provider,
+      counts: await ctx.db.getQueueCounts(),
     });
   });
 

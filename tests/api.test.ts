@@ -5,14 +5,15 @@ import { createApp, createContext } from '../src/server.js';
 describe('Hono API integration', () => {
   it('handles bulk import deduplication, claim, triage updates, archive views, export, and settings CRUD', async () => {
     const db = new AppDatabase(':memory:');
-    const ctx = createContext(db);
+    const ctx = await createContext(db);
     const app = createApp(ctx, null);
 
     // Health check
     const healthResp = await app.request('/api/health');
     expect(healthResp.status).toBe(200);
-    const healthJson = (await healthResp.json()) as { status: string };
+    const healthJson = (await healthResp.json()) as { status: string; db_provider: string };
     expect(healthJson.status).toBe('ok');
+    expect(healthJson.db_provider).toBe('sqlite');
 
     // Bulk import without auto_validate so test stays offline & deterministic
     const bulkResp = await app.request('/api/ingest/bulk', {
@@ -43,7 +44,7 @@ describe('Hono API integration', () => {
     expect(bulkData.invalid).toBe(1);
 
     const [id1, id2] = bulkData.inserted_ids;
-    db.updateDomainValidation(id1!, {
+    await db.updateDomainValidation(id1!, {
       health_status: 'alive',
       final_url: 'https://zeus88.com/',
       redirect_chain: [{ url: 'https://zeus88.com/', status_code: 200 }],
@@ -57,7 +58,7 @@ describe('Hono API integration', () => {
       detection_notes: 'Sinyal: domain-pattern',
       trustpositif_blocked: false,
     });
-    db.updateDomainValidation(id2!, {
+    await db.updateDomainValidation(id2!, {
       health_status: 'cf_challenge',
       final_url: 'https://gacor.pages.dev/',
       redirect_chain: [],
@@ -122,7 +123,9 @@ describe('Hono API integration', () => {
     });
     expect(kwCreate.status).toBe(201);
     const kwJson = (await kwCreate.json()) as { keyword: { id: number } };
-    expect((await app.request(`/api/settings/keywords/${kwJson.keyword.id}`, { method: 'DELETE' })).status).toBe(200);
+    expect(
+      (await app.request(`/api/settings/keywords/${kwJson.keyword.id}`, { method: 'DELETE' })).status
+    ).toBe(200);
 
     const blCreate = await app.request('/api/settings/blacklist', {
       method: 'POST',
@@ -131,17 +134,17 @@ describe('Hono API integration', () => {
     });
     expect(blCreate.status).toBe(201);
 
-    db.close();
+    await ctx.db.close();
   });
 
   it('exports more than 1000 alive domains without truncation in TXT and CSV formats', async () => {
     const db = new AppDatabase(':memory:');
-    const ctx = createContext(db);
+    const ctx = await createContext(db);
     const app = createApp(ctx, null);
 
     for (let i = 0; i < 1050; i++) {
       const domain = `export-test-${i}.com`;
-      const ins = db.insertDomainIgnore({
+      const ins = await db.insertDomainIgnore({
         normalized_domain: domain,
         original_url: `https://${domain}/`,
         source_type: 'bulk_import',
@@ -161,6 +164,59 @@ describe('Hono API integration', () => {
     const csvLines = (await csvResp.text()).trim().split('\n');
     expect(csvLines).toHaveLength(1051); // header + 1050 rows
 
-    db.close();
+    await ctx.db.close();
+  });
+
+  it('exposes database settings endpoints and validates Supabase URI and active job locks', async () => {
+    const db = new AppDatabase(':memory:');
+    const ctx = await createContext(db);
+    const app = createApp(ctx, null);
+
+    const getRes = await app.request('/api/settings/database');
+    expect(getRes.status).toBe(200);
+    const getJson = (await getRes.json()) as {
+      database: { provider: string; has_supabase_url: boolean };
+      active_jobs: boolean;
+    };
+    expect(getJson.database.provider).toBe('sqlite');
+    expect(getJson.database.has_supabase_url).toBe(false);
+    expect(getJson.active_jobs).toBe(false);
+
+    const badTest = await app.request('/api/settings/database/test', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ provider: 'supabase', supabase_url: 'http://not-postgres' }),
+    });
+    expect(badTest.status).toBe(400);
+    const badTestJson = (await badTest.json()) as { ok: boolean; error?: string };
+    expect(badTestJson.ok).toBe(false);
+
+    const badPut = await app.request('/api/settings/database', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ provider: 'supabase', supabase_url: 'invalid' }),
+    });
+    expect(badPut.status).toBe(400);
+
+    // Simulate active job lock -> 409 Conflict
+    const activeJob = await ctx.jobs.startPivotJob({
+      seed: 'lock-test.com',
+      sources: ['html'],
+      deep: { enabled: false },
+    });
+    // Even if it finishes fast or is active, test deterministic hasActiveJobs check
+    const origHasActive = ctx.jobs.hasActiveJobs.bind(ctx.jobs);
+    ctx.jobs.hasActiveJobs = () => true;
+    const conflictPut = await app.request('/api/settings/database', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ provider: 'sqlite' }),
+    });
+    expect(conflictPut.status).toBe(409);
+    ctx.jobs.hasActiveJobs = origHasActive;
+
+    await ctx.jobs.cancelJob(activeJob.id);
+    await ctx.jobs.waitForIdle();
+    await ctx.db.close();
   });
 });

@@ -16,8 +16,14 @@ function makeHeaders(map: Record<string, string> = {}) {
   };
 }
 
-function makeDeps(db: AppDatabase, fetchFn: FetchLike, dnsLookupFn?: TrustPositifService['checkIndonesianDns'] extends (...args: infer A) => unknown ? A[3] : never) {
-  const settings = db.getSettings();
+async function makeDeps(
+  db: AppDatabase,
+  fetchFn: FetchLike,
+  dnsLookupFn?: TrustPositifService['checkIndonesianDns'] extends (...args: infer A) => unknown
+    ? A[3]
+    : never
+) {
+  const settings = await db.getSettings();
   const keywords: KeywordRow[] = DEFAULT_KEYWORDS.map((k, i) => ({
     id: i + 1,
     term: k.term,
@@ -27,6 +33,7 @@ function makeDeps(db: AppDatabase, fetchFn: FetchLike, dnsLookupFn?: TrustPositi
   }));
   const blacklistSet = new Set(DEFAULT_BLACKLIST_DOMAINS.map((b) => b.domain));
   const trustPositif = new TrustPositifService(db);
+  await trustPositif.init();
 
   return {
     settings,
@@ -79,7 +86,7 @@ describe('validator', () => {
 
     const res = await validateDomain(
       { normalized_domain: 'redirectslot.com', original_url: 'https://redirectslot.com' },
-      makeDeps(db, fetchFn)
+      await makeDeps(db, fetchFn)
     );
 
     expect(res.health_status).toBe('alive');
@@ -92,7 +99,7 @@ describe('validator', () => {
     expect(outDomains).not.toContain('facebook.com');
     expect(outDomains).not.toContain('jsdelivr.net');
     expect(outDomains).not.toContain('othercdn.com');
-    db.close();
+    await db.close();
   });
 
   it('marks Cloudflare challenge as cf_challenge without bypassing', async () => {
@@ -105,10 +112,10 @@ describe('validator', () => {
 
     const res = await validateDomain(
       { normalized_domain: 'protectedslot.com', original_url: 'https://protectedslot.com' },
-      makeDeps(db, fetchFn)
+      await makeDeps(db, fetchFn)
     );
     expect(res.health_status).toBe('cf_challenge');
-    db.close();
+    await db.close();
   });
 
   it('detects parked domains', async () => {
@@ -116,15 +123,16 @@ describe('validator', () => {
     const fetchFn: FetchLike = async () => ({
       status: 200,
       headers: makeHeaders(),
-      text: async () => '<html><title>Buy this domain</title><body>This domain is for sale via Sedo Domain Parking.</body></html>',
+      text: async () =>
+        '<html><title>Buy this domain</title><body>This domain is for sale via Sedo Domain Parking.</body></html>',
     });
 
     const res = await validateDomain(
       { normalized_domain: 'parked88.com', original_url: 'https://parked88.com' },
-      makeDeps(db, fetchFn)
+      await makeDeps(db, fetchFn)
     );
     expect(res.health_status).toBe('parked');
-    db.close();
+    await db.close();
   });
 
   it('detects ISP block pages', async () => {
@@ -146,16 +154,16 @@ describe('validator', () => {
 
     const res = await validateDomain(
       { normalized_domain: 'blockedbyisp.com', original_url: 'https://blockedbyisp.com' },
-      makeDeps(db, fetchFn)
+      await makeDeps(db, fetchFn)
     );
     expect(res.health_status).toBe('blocked_isp');
     expect(res.trustpositif_blocked).toBe(true);
-    db.close();
+    await db.close();
   });
 
   it('detects local TrustPositif blocklist and Indonesian DNS sinkhole', async () => {
     const db = new AppDatabase(':memory:');
-    db.replaceTrustPositifBlocklist(['sudahdiblokir.com']);
+    await db.replaceTrustPositifBlocklist(['sudahdiblokir.com']);
 
     const fetchFn: FetchLike = async () => {
       throw new Error('Should not fetch HTTP when locally blocked');
@@ -163,16 +171,16 @@ describe('validator', () => {
 
     const resLocal = await validateDomain(
       { normalized_domain: 'sudahdiblokir.com', original_url: 'https://sudahdiblokir.com' },
-      makeDeps(db, fetchFn)
+      await makeDeps(db, fetchFn)
     );
     expect(resLocal.health_status).toBe('blocked_trustpositif');
 
     const resDns = await validateDomain(
       { normalized_domain: 'dnssinkhole.com', original_url: 'https://dnssinkhole.com' },
-      makeDeps(db, fetchFn, async () => ({ ips: ['36.86.63.185'], cnames: [] }))
+      await makeDeps(db, fetchFn, async () => ({ ips: ['36.86.63.185'], cnames: [] }))
     );
     expect(resDns.health_status).toBe('blocked_trustpositif');
-    db.close();
+    await db.close();
   });
 
   it('detects dead domains on HTTP 404 or connection failure', async () => {
@@ -185,7 +193,7 @@ describe('validator', () => {
 
     const res404 = await validateDomain(
       { normalized_domain: 'gone404.com', original_url: 'https://gone404.com' },
-      makeDeps(db, fetch404)
+      await makeDeps(db, fetch404)
     );
     expect(res404.health_status).toBe('dead');
 
@@ -194,9 +202,9 @@ describe('validator', () => {
     };
     const resErr = await validateDomain(
       { normalized_domain: 'downsite.com', original_url: 'https://downsite.com' },
-      makeDeps(db, fetchErr)
+      await makeDeps(db, fetchErr)
     );
     expect(resErr.health_status).toBe('dead');
-    db.close();
+    await db.close();
   });
 });

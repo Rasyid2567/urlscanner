@@ -1,11 +1,20 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
-import { Plus, RefreshCw, Save, Trash2 } from 'lucide-react';
+import { ArrowRightLeft, CheckCircle2, Database, Plus, RefreshCw, Save, Trash2, XCircle } from 'lucide-react';
 import { api } from '../api/client';
 import type { ToastMessage } from '../components/Toast';
 import { useI18n } from '../hooks/useI18n';
-import type { BlacklistRow, KeywordRow, SettingsMap } from '../types';
+import type {
+  BlacklistRow,
+  ConnectionTestResult,
+  DatabaseInfo,
+  DatabaseProvider,
+  KeywordRow,
+  MigrationDirection,
+  MigrationResult,
+  SettingsMap,
+} from '../types';
 
-type SettingsTab = 'general' | 'keywords' | 'blacklist' | 'trustpositif';
+type SettingsTab = 'general' | 'database' | 'keywords' | 'blacklist' | 'trustpositif';
 
 export function SettingsPage({
   notify,
@@ -27,17 +36,31 @@ export function SettingsPage({
   const [newBlReason, setNewBlReason] = useState('custom');
   const [saving, setSaving] = useState(false);
 
+  const [dbInfo, setDbInfo] = useState<DatabaseInfo | null>(null);
+  const [dbProvider, setDbProvider] = useState<DatabaseProvider>('sqlite');
+  const [supabaseUriInput, setSupabaseUriInput] = useState('');
+  const [dbActiveJobs, setDbActiveJobs] = useState(false);
+  const [dbTesting, setDbTesting] = useState(false);
+  const [dbSwitching, setDbSwitching] = useState(false);
+  const [dbTestResult, setDbTestResult] = useState<ConnectionTestResult | null>(null);
+  const [migratingDir, setMigratingDir] = useState<MigrationDirection | null>(null);
+  const [migrationResult, setMigrationResult] = useState<MigrationResult | null>(null);
+
   const loadAll = useCallback(async () => {
     try {
-      const [sRes, kwRes, blRes] = await Promise.all([
+      const [sRes, kwRes, blRes, dbRes] = await Promise.all([
         api.getSettings(),
         api.listKeywords(),
         api.listBlacklist(),
+        api.getDatabaseSettings(),
       ]);
       setSettings(sRes.settings);
       setTpCount(sRes.trustpositif_count);
       setKeywords(kwRes.keywords);
       setBlacklist(blRes.blacklist);
+      setDbInfo(dbRes.database);
+      setDbProvider(dbRes.database.provider);
+      setDbActiveJobs(dbRes.active_jobs);
     } catch (err) {
       notify(err instanceof Error ? err.message : 'Failed to load settings', 'error');
     }
@@ -126,8 +149,70 @@ export function SettingsPage({
     }
   };
 
+  const handleTestDb = async () => {
+    setDbTesting(true);
+    setDbTestResult(null);
+    try {
+      const res = await api.testDatabaseConnection({
+        provider: dbProvider,
+        supabase_url: supabaseUriInput.trim() || undefined,
+      });
+      setDbTestResult(res);
+    } catch (err) {
+      setDbTestResult({
+        ok: false,
+        provider: dbProvider,
+        latency_ms: 0,
+        error: err instanceof Error ? err.message : 'Test failed',
+      });
+    } finally {
+      setDbTesting(false);
+    }
+  };
+
+  const handleSaveSwitchDb = async (e: FormEvent) => {
+    e.preventDefault();
+    setDbSwitching(true);
+    try {
+      const res = await api.updateDatabaseSettings({
+        provider: dbProvider,
+        supabase_url: supabaseUriInput.trim() || undefined,
+      });
+      setDbInfo(res.database);
+      setSupabaseUriInput('');
+      setDbTestResult(null);
+      notify(
+        `${t('toastDbSwitched')} ${res.database.provider === 'supabase' ? 'Supabase' : 'SQLite'}`,
+        'success'
+      );
+      await loadAll();
+    } catch (err) {
+      notify(err instanceof Error ? err.message : 'Failed to switch database', 'error');
+    } finally {
+      setDbSwitching(false);
+    }
+  };
+
+  const handleMigrateDb = async (direction: MigrationDirection) => {
+    setMigratingDir(direction);
+    try {
+      const res = await api.migrateDatabase({
+        direction,
+        supabase_url: supabaseUriInput.trim() || undefined,
+      });
+      setMigrationResult(res.result);
+      notify(t('toastMigrationDone'), 'success');
+      await loadAll();
+    } catch (err) {
+      notify(err instanceof Error ? err.message : 'Migration failed', 'error');
+    } finally {
+      setMigratingDir(null);
+    }
+  };
+
   const tabs: Array<{ id: SettingsTab; label: string }> = [
     { id: 'general', label: t('setTabGeneral') },
+    { id: 'database', label: t('setTabDatabase') },
     { id: 'keywords', label: `${t('setTabKeywords')} (${keywords.length})` },
     { id: 'blacklist', label: `${t('setTabBlacklist')} (${blacklist.length})` },
     { id: 'trustpositif', label: t('setTabTrustPositif') },
@@ -548,6 +633,187 @@ export function SettingsPage({
               </button>
             </div>
           </form>
+        </div>
+      )}
+
+      {subTab === 'database' && (
+        <div className="max-w-2xl space-y-5">
+          <form onSubmit={(e) => void handleSaveSwitchDb(e)} className="panel space-y-4 p-6">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--rule)] pb-4">
+              <div className="flex items-start gap-3">
+                <div className="flex size-9 shrink-0 items-center justify-center rounded-[10px] border border-[var(--rule)] bg-[var(--ground)] text-[var(--brand-500)]">
+                  <Database size={17} />
+                </div>
+                <div>
+                  <div className="text-[14.5px] font-semibold text-[var(--text)]">{t('dbTitle')}</div>
+                  <div className="mt-0.5 text-[12px] text-[var(--muted)]">{t('dbSubtitle')}</div>
+                </div>
+              </div>
+              {dbInfo && (
+                <span className="rounded-md border border-[var(--brand-500)]/40 bg-[var(--active)] px-2.5 py-1 text-[12px] font-medium text-[var(--accent-ink)]">
+                  {t('dbActiveLabel')}{' '}
+                  {dbInfo.provider === 'supabase' ? 'Supabase' : 'SQLite'}
+                </span>
+              )}
+            </div>
+
+            {dbActiveJobs && (
+              <div className="rounded-md border border-[var(--warning)]/40 bg-[var(--warning)]/10 px-3 py-2 text-[12.5px] text-[var(--text)]">
+                {t('dbActiveJobsWarning')}
+              </div>
+            )}
+
+            <div>
+              <label className="mb-1.5 block text-[13px] font-medium">{t('dbProviderLabel')}</label>
+              <select
+                value={dbProvider}
+                onChange={(e) => {
+                  setDbProvider(e.target.value as DatabaseProvider);
+                  setDbTestResult(null);
+                }}
+                className="control-select w-full"
+              >
+                <option value="sqlite">{t('dbSqliteOption')}</option>
+                <option value="supabase">{t('dbSupabaseOption')}</option>
+              </select>
+            </div>
+
+            {dbInfo && (
+              <div className="rounded-md border border-[var(--border)] bg-[var(--ground)] px-3 py-2 text-[12px] text-[var(--muted)]">
+                <span className="font-medium text-[var(--text)]">{t('dbSqlitePathLabel')}:</span>{' '}
+                <span className="mono break-all">{dbInfo.sqlite_path}</span>
+              </div>
+            )}
+
+            <div>
+              <label className="mb-1.5 block text-[13px] font-medium">
+                {t('dbSupabaseUriLabel')}
+              </label>
+              <input
+                type="password"
+                value={supabaseUriInput}
+                onChange={(e) => setSupabaseUriInput(e.target.value)}
+                placeholder={
+                  dbInfo?.has_supabase_url
+                    ? dbInfo.supabase_url_masked
+                    : t('dbSupabaseUriPlaceholder')
+                }
+                className="control-input mono w-full text-[12.5px]"
+              />
+              <p className="mt-1.5 text-[11.5px] text-[var(--muted)]">{t('dbSupabaseUriHint')}</p>
+            </div>
+
+            {dbTestResult && (
+              <div
+                className={`flex items-center gap-2 rounded-md border px-3 py-2 text-[12.5px] ${
+                  dbTestResult.ok
+                    ? 'border-[var(--positive)]/40 bg-[var(--positive)]/10 text-[var(--text)]'
+                    : 'border-[var(--negative)]/40 bg-[var(--negative)]/10 text-[var(--negative)]'
+                }`}
+              >
+                {dbTestResult.ok ? <CheckCircle2 size={15} /> : <XCircle size={15} />}
+                <span>
+                  {dbTestResult.ok
+                    ? `${t('dbTestOk')} (${dbTestResult.latency_ms}ms${
+                        dbTestResult.domain_count !== undefined
+                          ? ` · ${dbTestResult.domain_count} ${t('domainsNoun')}`
+                          : ''
+                      })`
+                    : `${t('dbTestFail')} ${dbTestResult.error}`}
+                </span>
+              </div>
+            )}
+
+            <div className="flex flex-wrap items-center justify-end gap-2 border-t border-[var(--rule)] pt-4">
+              <button
+                type="button"
+                onClick={() => void handleTestDb()}
+                disabled={dbTesting || dbSwitching}
+                className="btn-secondary"
+              >
+                <RefreshCw size={14} className={dbTesting ? 'animate-spin' : ''} />
+                {dbTesting ? t('btnTesting') : t('btnTestConnection')}
+              </button>
+              <button
+                type="submit"
+                disabled={dbSwitching || dbTesting || dbActiveJobs}
+                className="btn-primary"
+              >
+                <Save size={14} />
+                {dbSwitching ? t('btnSwitchingDb') : t('btnSaveSwitchDb')}
+              </button>
+            </div>
+          </form>
+
+          <div className="panel space-y-4 p-6">
+            <div>
+              <div className="flex items-center gap-2 text-[14px] font-semibold text-[var(--text)]">
+                <ArrowRightLeft size={15} className="text-[var(--brand-500)]" />
+                <span>{t('dbMigrateTitle')}</span>
+              </div>
+              <p className="mt-1 text-[12.5px] text-[var(--muted)]">{t('dbMigrateDesc')}</p>
+            </div>
+
+            <div className="flex flex-wrap gap-2.5">
+              <button
+                type="button"
+                onClick={() => void handleMigrateDb('sqlite_to_supabase')}
+                disabled={migratingDir !== null || dbActiveJobs}
+                className="btn-secondary"
+              >
+                <ArrowRightLeft size={14} />
+                {migratingDir === 'sqlite_to_supabase'
+                  ? t('btnMigrating')
+                  : t('btnMigrateToSupabase')}
+              </button>
+              <button
+                type="button"
+                onClick={() => void handleMigrateDb('supabase_to_sqlite')}
+                disabled={migratingDir !== null || dbActiveJobs}
+                className="btn-secondary"
+              >
+                <ArrowRightLeft size={14} />
+                {migratingDir === 'supabase_to_sqlite'
+                  ? t('btnMigrating')
+                  : t('btnMigrateToSqlite')}
+              </button>
+            </div>
+
+            {migrationResult && (
+              <div className="panel-section grid grid-cols-2 gap-3 p-3.5 text-[12px] sm:grid-cols-5">
+                <div>
+                  <div className="text-[11px] text-[var(--muted)]">Domains</div>
+                  <div className="mono num font-semibold text-[var(--text)]">
+                    +{migrationResult.domains.inserted} / {migrationResult.domains.skipped} skip
+                  </div>
+                </div>
+                <div>
+                  <div className="text-[11px] text-[var(--muted)]">Jobs</div>
+                  <div className="mono num font-semibold text-[var(--text)]">
+                    +{migrationResult.jobs.inserted} / {migrationResult.jobs.skipped} skip
+                  </div>
+                </div>
+                <div>
+                  <div className="text-[11px] text-[var(--muted)]">Keywords</div>
+                  <div className="mono num font-semibold text-[var(--text)]">
+                    +{migrationResult.keywords.inserted} / {migrationResult.keywords.skipped} skip
+                  </div>
+                </div>
+                <div>
+                  <div className="text-[11px] text-[var(--muted)]">Blacklist</div>
+                  <div className="mono num font-semibold text-[var(--text)]">
+                    +{migrationResult.blacklist.inserted} / {migrationResult.blacklist.skipped} skip
+                  </div>
+                </div>
+                <div>
+                  <div className="text-[11px] text-[var(--muted)]">TrustPositif</div>
+                  <div className="mono num font-semibold text-[var(--text)]">
+                    +{migrationResult.trustpositif.inserted} / {migrationResult.trustpositif.skipped} skip
+                  </div>
+                </div>
+              </div>
+            )}
+          </div>
         </div>
       )}
     </div>

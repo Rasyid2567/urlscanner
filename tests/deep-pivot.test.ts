@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_BLACKLIST_DOMAINS } from '../src/config.js';
-import { AppDatabase } from '../src/db.js';
+import { AppDatabase, toDatabaseInfo } from '../src/db.js';
 import { createApp } from '../src/server.js';
 import { JobManager } from '../src/services/jobs.js';
 import {
@@ -40,6 +40,7 @@ describe('deep recursive auto-pivot', () => {
   it('follows multi-hop bridges, outbound links, and OSINT mirrors to root domains', async () => {
     const db = new AppDatabase(':memory:');
     const trustPositif = new TrustPositifService(db);
+    await trustPositif.init();
 
     const osintCalls: Array<{ seed: string; knownIp?: string | null; knownTitle?: string | null }> = [];
 
@@ -123,7 +124,7 @@ describe('deep recursive auto-pivot', () => {
       },
     });
 
-    const job = jobs.startPivotJob({
+    const job = await jobs.startPivotJob({
       seed: 'root.com',
       sources: ['crtsh', 'urlscan', 'html'],
       deep: {
@@ -136,15 +137,15 @@ describe('deep recursive auto-pivot', () => {
     });
 
     await jobs.waitForIdle();
-    const done = db.getJob(job.id)!;
+    const done = (await db.getJob(job.id))!;
     expect(done.status).toBe('completed');
     expect(done.found_new).toBe(5);
 
-    const bridge = db.getDomainByNormalized('bridge.pages.dev')!;
-    const main88 = db.getDomainByNormalized('main88.com')!;
-    const alt88 = db.getDomainByNormalized('alt88.net')!;
-    const vip = db.getDomainByNormalized('main88vip.com')!;
-    const ipMirror = db.getDomainByNormalized('ip-mirror.xyz')!;
+    const bridge = (await db.getDomainByNormalized('bridge.pages.dev'))!;
+    const main88 = (await db.getDomainByNormalized('main88.com'))!;
+    const alt88 = (await db.getDomainByNormalized('alt88.net'))!;
+    const vip = (await db.getDomainByNormalized('main88vip.com'))!;
+    const ipMirror = (await db.getDomainByNormalized('ip-mirror.xyz'))!;
 
     expect(bridge.pivot_depth).toBe(1);
     expect(bridge.parent_domain).toBe('root.com');
@@ -160,14 +161,14 @@ describe('deep recursive auto-pivot', () => {
     expect(ipMirror.parent_domain).toBe('main88.com');
 
     // Low-score non-priority link must not be queued
-    expect(db.getDomainByNormalized('unrelated-blog.org')).toBeNull();
+    expect(await db.getDomainByNormalized('unrelated-blog.org')).toBeNull();
 
     // Bridge did NOT trigger OSINT (only root.com and main88.com did)
     expect(osintCalls.map((c) => c.seed)).toEqual(['root.com', 'main88.com']);
     expect(osintCalls[1]?.knownIp).toBe('103.55.10.10');
     expect(osintCalls[1]?.knownTitle).toBe('MAIN88 Slot Gacor');
 
-    db.close();
+    await db.close();
   });
 
   it('deduplicates repeated brand, IP, and title queries across a pivot session', async () => {
@@ -219,6 +220,7 @@ describe('deep recursive auto-pivot', () => {
   it('terminates cleanly on cyclic links and respects max_depth and max_domains guardrails', async () => {
     const db = new AppDatabase(':memory:');
     const trustPositif = new TrustPositifService(db);
+    await trustPositif.init();
 
     const manyLinks = Array.from({ length: 12 }, (_, i) => ({
       url: `https://mirror-${i + 1}88.com/`,
@@ -298,39 +300,46 @@ describe('deep recursive auto-pivot', () => {
     });
 
     // Guardrail: max_domains = 10 stops cleanly at 10 even with 12+ outbound links & cycle back to alpha88.com
-    const cappedJob = jobs.startPivotJob({
+    const cappedJob = await jobs.startPivotJob({
       seed: 'alpha88.com',
       sources: ['html'],
       deep: { enabled: true, max_depth: 5, max_domains: 10, min_score_to_expand: 25 },
     });
     await jobs.waitForIdle();
-    const cappedDone = db.getJob(cappedJob.id)!;
+    const cappedDone = (await db.getJob(cappedJob.id))!;
     expect(cappedDone.status).toBe('completed');
     expect(cappedDone.found_new).toBe(10);
-    expect(db.getDomainByNormalized('beta88.com')).not.toBeNull();
-    expect(db.getDomainByNormalized('mirror-1288.com')).toBeNull();
+    expect(await db.getDomainByNormalized('beta88.com')).not.toBeNull();
+    expect(await db.getDomainByNormalized('mirror-1288.com')).toBeNull();
 
     // Guardrail: max_depth = 1 does not expand zeta1.com into zeta2.com
-    const depthJob = jobs.startPivotJob({
+    const depthJob = await jobs.startPivotJob({
       seed: 'zeta88.com',
       sources: ['html'],
       deep: { enabled: true, max_depth: 1, max_domains: 100, min_score_to_expand: 25 },
     });
     await jobs.waitForIdle();
-    expect(db.getJob(depthJob.id)!.status).toBe('completed');
-    expect(db.getDomainByNormalized('zeta1.com')).not.toBeNull();
-    expect(db.getDomainByNormalized('zeta2.com')).toBeNull();
+    expect((await db.getJob(depthJob.id))!.status).toBe('completed');
+    expect(await db.getDomainByNormalized('zeta1.com')).not.toBeNull();
+    expect(await db.getDomainByNormalized('zeta2.com')).toBeNull();
 
-    db.close();
+    await db.close();
   });
 
   it('supports cancelling an in-flight pivot job via JobManager and API and preserves zero settings', async () => {
     const db = new AppDatabase(':memory:');
     const trustPositif = new TrustPositifService(db);
+    await trustPositif.init();
 
     let abortObserved = false;
+    let markEntered!: () => void;
+    const enteredRunPivot = new Promise<void>((resolve) => {
+      markEntered = resolve;
+    });
+
     const jobs = new JobManager(db, trustPositif, {
       runPivotFn: async (_seed, _sources, opts) => {
+        markEntered();
         await new Promise<void>((resolve) => {
           if (opts.signal?.aborted) {
             abortObserved = true;
@@ -351,7 +360,19 @@ describe('deep recursive auto-pivot', () => {
       validateDomainFn: async () => makeValidationResult({ confidence_score: 80 }),
     });
 
-    const app = createApp({ db, trustPositif, jobs }, null);
+    const dbConfig = { provider: 'sqlite' as const, supabase_url: '' };
+    const app = createApp(
+      {
+        db,
+        dbConfig,
+        dataDir: ':memory:',
+        trustPositif,
+        jobs,
+        getDatabaseInfo: () => toDatabaseInfo(dbConfig, ':memory:'),
+        switchDatabase: async () => toDatabaseInfo(dbConfig, ':memory:'),
+      },
+      null
+    );
 
     // Zero settings must not fall back to defaults
     const putResp = await app.request('/api/settings', {
@@ -383,6 +404,7 @@ describe('deep recursive auto-pivot', () => {
     });
     expect(startResp.status).toBe(200);
     const { job } = (await startResp.json()) as { job: { id: string } };
+    await enteredRunPivot;
 
     const cancelResp = await app.request(`/api/jobs/${job.id}/cancel`, { method: 'POST' });
     expect(cancelResp.status).toBe(200);
@@ -391,7 +413,7 @@ describe('deep recursive auto-pivot', () => {
 
     await jobs.waitForIdle();
     expect(abortObserved).toBe(true);
-    expect(db.getJob(job.id)?.status).toBe('cancelled');
+    expect((await db.getJob(job.id))?.status).toBe('cancelled');
 
     const missingCancel = await app.request('/api/jobs/nonexistent/cancel', { method: 'POST' });
     expect(missingCancel.status).toBe(404);
@@ -409,11 +431,11 @@ describe('deep recursive auto-pivot', () => {
     expect(bulkResp.status).toBe(200);
     const bulkJson = (await bulkResp.json()) as { job_id: string | null };
     expect(bulkJson.job_id).toBeTruthy();
-    const bulkJob = db.getJob(bulkJson.job_id!)!;
+    const bulkJob = (await db.getJob(bulkJson.job_id!))!;
     expect(bulkJob.job_type).toBe('pivot');
     await app.request(`/api/jobs/${bulkJob.id}/cancel`, { method: 'POST' });
     await jobs.waitForIdle();
 
-    db.close();
+    await db.close();
   });
 });

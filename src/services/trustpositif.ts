@@ -1,7 +1,7 @@
 import { Resolver } from 'node:dns/promises';
 import { parse } from 'tldts';
 import { APP_VERSION, ISP_SINKHOLE_IPS } from '../config.js';
-import type { AppDatabase } from '../db.js';
+import type { DatabaseAdapter } from '../db.js';
 
 export interface DnsBlockCheckResult {
   blocked: boolean;
@@ -44,15 +44,24 @@ async function defaultDnsLookup(
 
 export class TrustPositifService {
   private blockedSet: Set<string>;
-  private readonly db: AppDatabase;
+  private db: DatabaseAdapter;
 
-  constructor(db: AppDatabase) {
+  constructor(db: DatabaseAdapter) {
     this.db = db;
-    this.blockedSet = db.loadTrustPositifSet();
+    this.blockedSet = new Set();
   }
 
-  refreshFromDb(): void {
-    this.blockedSet = this.db.loadTrustPositifSet();
+  async init(): Promise<void> {
+    this.blockedSet = await this.db.loadTrustPositifSet();
+  }
+
+  async setDb(db: DatabaseAdapter): Promise<void> {
+    this.db = db;
+    await this.refreshFromDb();
+  }
+
+  async refreshFromDb(): Promise<void> {
+    this.blockedSet = await this.db.loadTrustPositifSet();
   }
 
   getCount(): number {
@@ -132,13 +141,13 @@ export class TrustPositifService {
       }
       const text = await resp.text();
       const domains = parseBlocklistText(text);
-      const count = this.db.replaceTrustPositifBlocklist(domains);
+      const count = await this.db.replaceTrustPositifBlocklist(domains);
       const syncedAt = new Date().toISOString();
-      this.db.setSettings({
+      await this.db.setSettings({
         trustpositif_source_url: sourceUrl,
         trustpositif_last_sync: syncedAt,
       });
-      this.refreshFromDb();
+      await this.refreshFromDb();
       return { count, synced_at: syncedAt };
     } finally {
       clearTimeout(timer);

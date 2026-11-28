@@ -85,7 +85,7 @@ export function createIngestRouter(ctx: AppContext): Hono {
       return c.json({ error: 'Teks URL atau file tidak boleh kosong' }, 400);
     }
 
-    const blacklistSet = ctx.db.getBlacklistSet();
+    const blacklistSet = await ctx.db.getBlacklistSet();
     const extracted = extractUrlsFromText(rawText);
 
     let inserted = 0;
@@ -109,7 +109,7 @@ export function createIngestRouter(ctx: AppContext): Hono {
       }
       seenInBatch.add(norm.normalized_domain);
 
-      const res = ctx.db.insertDomainIgnore({
+      const res = await ctx.db.insertDomainIgnore({
         normalized_domain: norm.normalized_domain,
         original_url: norm.original_url,
         source_type: 'bulk_import',
@@ -126,7 +126,7 @@ export function createIngestRouter(ctx: AppContext): Hono {
 
     let jobId: string | null = null;
     if (autoPivot && insertedIds.length > 0) {
-      const job = ctx.jobs.startPivotJob({
+      const job = await ctx.jobs.startPivotJob({
         seed: sourceSeed || 'bulk_import',
         initialDomainIds: insertedIds,
         sources,
@@ -134,7 +134,7 @@ export function createIngestRouter(ctx: AppContext): Hono {
       });
       jobId = job.id;
     } else if (autoValidate && insertedIds.length > 0) {
-      const job = ctx.jobs.startValidationJob(
+      const job = await ctx.jobs.startValidationJob(
         insertedIds,
         `Bulk Import (${insertedIds.length} domain)`
       );
@@ -171,7 +171,7 @@ export function createIngestRouter(ctx: AppContext): Hono {
     let knownTitle: string | null = null;
 
     if (typeof body.domain_id === 'number') {
-      const existing = ctx.db.getDomainById(body.domain_id);
+      const existing = await ctx.db.getDomainById(body.domain_id);
       if (!existing) {
         return c.json({ error: 'Domain tidak ditemukan' }, 404);
       }
@@ -191,7 +191,7 @@ export function createIngestRouter(ctx: AppContext): Hono {
     const sources = sanitizeSources(body.sources);
     const deep = sanitizeDeepConfig(body.deep);
 
-    const job = ctx.jobs.startPivotJob({
+    const job = await ctx.jobs.startPivotJob({
       seed,
       seeds,
       sources,

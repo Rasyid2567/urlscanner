@@ -144,6 +144,40 @@ export interface SettingsMap {
   auto_pivot_osint_delay_ms: number;
 }
 
+export type DatabaseProvider = 'sqlite' | 'supabase';
+
+export interface DatabaseInfo {
+  provider: DatabaseProvider;
+  sqlite_path: string;
+  supabase_url_masked: string;
+  has_supabase_url: boolean;
+}
+
+export interface ConnectionTestResult {
+  ok: boolean;
+  provider: DatabaseProvider;
+  latency_ms: number;
+  domain_count?: number;
+  error?: string;
+}
+
+export type MigrationDirection = 'sqlite_to_supabase' | 'supabase_to_sqlite';
+
+export interface TableMigrationStats {
+  inserted: number;
+  skipped: number;
+}
+
+export interface MigrationResult {
+  direction: MigrationDirection;
+  domains: TableMigrationStats;
+  jobs: TableMigrationStats;
+  keywords: TableMigrationStats;
+  blacklist: TableMigrationStats;
+  trustpositif: TableMigrationStats;
+  settings_synced: boolean;
+}
+
 export interface IngestBulkResult {
   total_extracted: number;
   inserted: number;

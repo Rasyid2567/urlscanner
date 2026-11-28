@@ -49,6 +49,7 @@
     "@hono/node-server": "^1.13.7",
     "cheerio": "^1.0.0",
     "hono": "^4.7.4",
+    "pg": "^8.23.1",
     "systray2": "^2.1.4",
     "tldts": "^7.0.3",
     "undici": "^7.4.0"
@@ -56,6 +57,7 @@
   "devDependencies": {
     "@tailwindcss/vite": "^4.0.9",
     "@types/node": "^22.13.8",
+    "@types/pg": "^8.23.1",
     "@types/react": "^19.0.10",
     "@types/react-dom": "^19.0.14",
     "@vitejs/plugin-react": "^4.3.4",

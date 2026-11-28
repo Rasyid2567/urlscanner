@@ -13,7 +13,7 @@ export default defineConfig({
   banner: {
     js: '#!/usr/bin/env node',
   },
-  external: ['node:sqlite', 'systray2'],
+  external: ['node:sqlite', 'systray2', 'pg-native'],
   esbuildPlugins: [
     {
       name: 'keep-node-sqlite',

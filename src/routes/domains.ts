@@ -35,7 +35,7 @@ function csvEscape(val: string | number | null | undefined): string {
 export function createDomainsRouter(ctx: AppContext): Hono {
   const app = new Hono();
 
-  app.get('/', (c) => {
+  app.get('/', async (c) => {
     const view = (c.req.query('view') || 'queue') as DomainView;
     const healthRaw = c.req.query('health_status') || '';
     const triageRaw = c.req.query('triage_status') || '';
@@ -48,7 +48,7 @@ export function createDomainsRouter(ctx: AppContext): Hono {
     const limit = Number.parseInt(c.req.query('limit') || '150', 10) || 150;
     const offset = Number.parseInt(c.req.query('offset') || '0', 10) || 0;
 
-    const result = ctx.db.listDomains({
+    const result = await ctx.db.listDomains({
       view,
       health_status: VALID_HEALTH.has(healthRaw)
         ? (healthRaw as HealthStatus | 'blocked_any')
@@ -64,7 +64,7 @@ export function createDomainsRouter(ctx: AppContext): Hono {
     return c.json(result);
   });
 
-  app.get('/export', (c) => {
+  app.get('/export', async (c) => {
     const format = c.req.query('format') === 'csv' ? 'csv' : 'txt';
     const view = (c.req.query('view') || 'queue') as DomainView;
     const healthRaw = c.req.query('health_status') || '';
@@ -72,8 +72,8 @@ export function createDomainsRouter(ctx: AppContext): Hono {
     const minScore = Number.parseInt(c.req.query('min_score') || '0', 10) || 0;
     const search = c.req.query('search') || '';
 
-    const settings = ctx.db.getSettings();
-    const res = ctx.db.listDomains({
+    const settings = await ctx.db.getSettings();
+    const res = await ctx.db.listDomains({
       view,
       health_status: VALID_HEALTH.has(healthRaw)
         ? (healthRaw as HealthStatus | 'blocked_any')
@@ -141,29 +141,29 @@ export function createDomainsRouter(ctx: AppContext): Hono {
     if (!Array.isArray(body.ids) || !body.triage_status || !VALID_TRIAGE.has(body.triage_status)) {
       return c.json({ error: 'ids dan triage_status valid diperlukan' }, 400);
     }
-    const updated = ctx.db.bulkUpdateTriage(body.ids, body.triage_status as TriageStatus);
-    return c.json({ updated, counts: ctx.db.getQueueCounts() });
+    const updated = await ctx.db.bulkUpdateTriage(body.ids, body.triage_status as TriageStatus);
+    return c.json({ updated, counts: await ctx.db.getQueueCounts() });
   });
 
-  app.get('/:id', (c) => {
+  app.get('/:id', async (c) => {
     const id = Number.parseInt(c.req.param('id'), 10);
     if (Number.isNaN(id)) return c.json({ error: 'ID tidak valid' }, 400);
-    const domain = ctx.db.getDomainById(id);
+    const domain = await ctx.db.getDomainById(id);
     if (!domain) return c.json({ error: 'Domain tidak ditemukan' }, 404);
     return c.json({ domain });
   });
 
-  app.post('/:id/claim', (c) => {
+  app.post('/:id/claim', async (c) => {
     const id = Number.parseInt(c.req.param('id'), 10);
     if (Number.isNaN(id)) return c.json({ error: 'ID tidak valid' }, 400);
-    const settings = ctx.db.getSettings();
-    const updated = ctx.db.claimDomain(id, settings.claimer_name);
+    const settings = await ctx.db.getSettings();
+    const updated = await ctx.db.claimDomain(id, settings.claimer_name);
     if (!updated) return c.json({ error: 'Domain tidak ditemukan' }, 404);
 
     return c.json({
       domain: updated,
       copy_text: formatCopyUrl(updated.normalized_domain, settings.copy_format),
-      counts: ctx.db.getQueueCounts(),
+      counts: await ctx.db.getQueueCounts(),
     });
   });
 
@@ -187,32 +187,32 @@ export function createDomainsRouter(ctx: AppContext): Hono {
       return c.json({ error: 'health_status tidak valid' }, 400);
     }
 
-    const updated = ctx.db.updateDomainTriage(id, {
+    const updated = await ctx.db.updateDomainTriage(id, {
       triage_status: body.triage_status as TriageStatus | undefined,
       health_status: body.health_status as HealthStatus | undefined,
       detection_notes: body.detection_notes,
     });
     if (!updated) return c.json({ error: 'Domain tidak ditemukan' }, 404);
 
-    return c.json({ domain: updated, counts: ctx.db.getQueueCounts() });
+    return c.json({ domain: updated, counts: await ctx.db.getQueueCounts() });
   });
 
-  app.post('/:id/recheck', (c) => {
+  app.post('/:id/recheck', async (c) => {
     const id = Number.parseInt(c.req.param('id'), 10);
     if (Number.isNaN(id)) return c.json({ error: 'ID tidak valid' }, 400);
-    const domain = ctx.db.getDomainById(id);
+    const domain = await ctx.db.getDomainById(id);
     if (!domain) return c.json({ error: 'Domain tidak ditemukan' }, 404);
 
-    const job = ctx.jobs.startValidationJob([id], `Re-check ${domain.normalized_domain}`);
+    const job = await ctx.jobs.startValidationJob([id], `Re-check ${domain.normalized_domain}`);
     return c.json({ job });
   });
 
-  app.delete('/:id', (c) => {
+  app.delete('/:id', async (c) => {
     const id = Number.parseInt(c.req.param('id'), 10);
     if (Number.isNaN(id)) return c.json({ error: 'ID tidak valid' }, 400);
-    const deleted = ctx.db.deleteDomain(id);
+    const deleted = await ctx.db.deleteDomain(id);
     if (!deleted) return c.json({ error: 'Domain tidak ditemukan' }, 404);
-    return c.json({ deleted: true, counts: ctx.db.getQueueCounts() });
+    return c.json({ deleted: true, counts: await ctx.db.getQueueCounts() });
   });
 
   return app;

@@ -50,18 +50,19 @@ describe('system tray', () => {
     expect(shouldEnableTray({ platform: 'linux', env: { DISPLAY: ':0' } })).toBe(true);
   });
 
-  it('renders Choose Interface menu in green/teal with the 4 standard items', () => {
-    const fresh = renderLauncherMenu('http://localhost:3847', 0, false);
+  it('renders Choose Interface menu in green/teal with Settings (Database) item', () => {
+    const fresh = renderLauncherMenu('http://localhost:3847', 0, false, 'sqlite');
     expect(fresh).toContain(ANSI.brand);
     expect(fresh).not.toContain(ANSI.amber);
     expect(fresh).toContain('Web UI (Open in Browser)');
     expect(fresh).toContain('Terminal UI (Interactive CLI)');
     expect(fresh).toContain('Hide to Tray (Background)');
+    expect(fresh).toContain('Settings (Database: SQLite)');
     expect(fresh).toContain('Exit');
 
-    const running = renderLauncherMenu('http://localhost:3847', 0, true);
+    const running = renderLauncherMenu('http://localhost:3847', 0, true, 'supabase');
     expect(running).toContain('(running in background)');
-    expect(running).toContain('Web UI (Open in Browser)');
-    expect(running).toContain('Hide to Tray (Background)');
+    expect(running).toContain('Supabase Postgres');
+    expect(running).toContain('Settings (Database: Supabase)');
   });
 });

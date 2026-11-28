@@ -1,5 +1,5 @@
 import crypto from 'node:crypto';
-import type { AppDatabase } from '../db.js';
+import type { DatabaseAdapter } from '../db.js';
 import type {
   DeepPivotConfig,
   DomainItem,
@@ -54,7 +54,7 @@ interface PivotFrontierNode {
 }
 
 export class JobManager {
-  private readonly db: AppDatabase;
+  private db: DatabaseAdapter;
   private readonly trustPositif: TrustPositifService;
   private readonly validateDomainFn: typeof validateDomain;
   private readonly runPivotFn: typeof runSeedPivotSources;
@@ -62,11 +62,19 @@ export class JobManager {
   private readonly activeTasks = new Set<Promise<void>>();
   private readonly jobControllers = new Map<string, AbortController>();
 
-  constructor(db: AppDatabase, trustPositif: TrustPositifService, deps: JobManagerDeps = {}) {
+  constructor(db: DatabaseAdapter, trustPositif: TrustPositifService, deps: JobManagerDeps = {}) {
     this.db = db;
     this.trustPositif = trustPositif;
     this.validateDomainFn = deps.validateDomainFn ?? validateDomain;
     this.runPivotFn = deps.runPivotFn ?? runSeedPivotSources;
+  }
+
+  setDb(db: DatabaseAdapter): void {
+    this.db = db;
+  }
+
+  hasActiveJobs(): boolean {
+    return this.activeTasks.size > 0;
   }
 
   subscribe(fn: Subscriber): () => void {
@@ -86,15 +94,15 @@ export class JobManager {
     }
   }
 
-  private emitJob(jobId: string): void {
-    const job = this.db.getJob(jobId);
+  private async emitJob(jobId: string): Promise<void> {
+    const job = await this.db.getJob(jobId);
     if (job) {
       this.emit({ type: 'job_update', job });
     }
   }
 
-  private emitCounts(): void {
-    this.emit({ type: 'stats_update', counts: this.db.getQueueCounts() });
+  private async emitCounts(): Promise<void> {
+    this.emit({ type: 'stats_update', counts: await this.db.getQueueCounts() });
   }
 
   private track(promise: Promise<void>): void {
@@ -108,8 +116,8 @@ export class JobManager {
     await Promise.allSettled(Array.from(this.activeTasks));
   }
 
-  cancelJob(jobId: string): JobItem | null {
-    const job = this.db.getJob(jobId);
+  async cancelJob(jobId: string): Promise<JobItem | null> {
+    const job = await this.db.getJob(jobId);
     if (!job) return null;
 
     const controller = this.jobControllers.get(jobId);
@@ -118,23 +126,26 @@ export class JobManager {
     }
 
     if (job.status === 'running') {
-      this.db.appendJobLog(jobId, 'Stop requested by user.');
-      const updated = this.db.updateJob(jobId, {
+      await this.db.appendJobLog(jobId, 'Stop requested by user.');
+      const updated = await this.db.updateJob(jobId, {
         status: 'cancelled',
         finished: true,
       });
-      this.emitJob(jobId);
-      this.emitCounts();
+      await this.emitJob(jobId);
+      await this.emitCounts();
       return updated;
     }
 
     return job;
   }
 
-  startValidationJob(domainIds: number[], targetLabel = 'Bulk Validation'): JobItem {
+  async startValidationJob(
+    domainIds: number[],
+    targetLabel = 'Bulk Validation'
+  ): Promise<JobItem> {
     const id = crypto.randomUUID().slice(0, 8);
-    const job = this.db.createJob(id, 'validate', targetLabel, domainIds.length);
-    this.emitJob(id);
+    const job = await this.db.createJob(id, 'validate', targetLabel, domainIds.length);
+    await this.emitJob(id);
 
     const controller = new AbortController();
     this.jobControllers.set(id, controller);
@@ -146,10 +157,15 @@ export class JobManager {
     return job;
   }
 
-  startPivotJob(input: StartPivotInput): JobItem {
+  async startPivotJob(input: StartPivotInput): Promise<JobItem> {
     const id = crypto.randomUUID().slice(0, 8);
-    const job = this.db.createJob(id, 'pivot', input.seed, input.initialDomainIds?.length ?? 0);
-    this.emitJob(id);
+    const job = await this.db.createJob(
+      id,
+      'pivot',
+      input.seed,
+      input.initialDomainIds?.length ?? 0
+    );
+    await this.emitJob(id);
 
     const controller = new AbortController();
     this.jobControllers.set(id, controller);
@@ -161,19 +177,19 @@ export class JobManager {
     return job;
   }
 
-  startTrustPositifSyncJob(sourceUrl: string): JobItem {
+  async startTrustPositifSyncJob(sourceUrl: string): Promise<JobItem> {
     const id = crypto.randomUUID().slice(0, 8);
-    const job = this.db.createJob(id, 'trustpositif_sync', sourceUrl, 1);
-    this.emitJob(id);
+    const job = await this.db.createJob(id, 'trustpositif_sync', sourceUrl, 1);
+    await this.emitJob(id);
 
     this.track(
       (async () => {
         try {
-          this.db.appendJobLog(id, `Downloading blocklist from ${sourceUrl}...`);
-          this.emitJob(id);
+          await this.db.appendJobLog(id, `Downloading blocklist from ${sourceUrl}...`);
+          await this.emitJob(id);
           const result = await this.trustPositif.syncBlocklist(sourceUrl);
-          this.db.appendJobLog(id, `Synced ${result.count} TrustPositif domains.`);
-          this.db.updateJob(id, {
+          await this.db.appendJobLog(id, `Synced ${result.count} TrustPositif domains.`);
+          await this.db.updateJob(id, {
             status: 'completed',
             processed_items: 1,
             found_new: result.count,
@@ -181,14 +197,14 @@ export class JobManager {
           });
         } catch (err) {
           const msg = err instanceof Error ? err.message : String(err);
-          this.db.appendJobLog(id, `Sync failed: ${msg}`);
-          this.db.updateJob(id, {
+          await this.db.appendJobLog(id, `Sync failed: ${msg}`);
+          await this.db.updateJob(id, {
             status: 'failed',
             error_message: msg,
             finished: true,
           });
         }
-        this.emitJob(id);
+        await this.emitJob(id);
       })()
     );
     return job;
@@ -230,8 +246,8 @@ export class JobManager {
     signal: AbortSignal
   ): Promise<void> {
     try {
-      const settings = this.db.getSettings();
-      const blacklistSet = this.db.getBlacklistSet();
+      const settings = await this.db.getSettings();
+      const blacklistSet = await this.db.getBlacklistSet();
       const config = this.resolveDeepConfig(settings, input.deep);
       const dedupe = createPivotSessionDedupe();
 
@@ -269,20 +285,20 @@ export class JobManager {
         ? `Deep Auto-Pivot (max_depth=${depthLabel}, max_domains=${config.max_domains}, min_score=${config.min_score_to_expand})`
         : '1-Hop Pivot';
 
-      this.db.appendJobLog(
+      await this.db.appendJobLog(
         jobId,
         `Starting ${modeDesc} for "${input.seed}" [${input.sources.join(', ')}]`
       );
-      this.emitJob(jobId);
+      await this.emitJob(jobId);
 
       let currentWave: PivotFrontierNode[] = [];
 
       if (input.initialDomainIds && input.initialDomainIds.length > 0) {
-        this.db.appendJobLog(
+        await this.db.appendJobLog(
           jobId,
           `Hop 0: validating ${input.initialDomainIds.length} imported seed domain(s)...`
         );
-        this.emitJob(jobId);
+        await this.emitJob(jobId);
 
         const initialValidated = await this.runValidationBatch(
           jobId,
@@ -342,19 +358,22 @@ export class JobManager {
         const hop = currentWave[0]!.depth + 1;
         if (!config.enabled && hop > 1) break;
         if (config.enabled && config.max_depth > 0 && hop > config.max_depth) {
-          this.db.appendJobLog(jobId, `Reached max depth (${config.max_depth}). Stopping.`);
+          await this.db.appendJobLog(jobId, `Reached max depth (${config.max_depth}). Stopping.`);
           break;
         }
         if (config.enabled && totalNew >= config.max_domains) {
-          this.db.appendJobLog(jobId, `Reached max domain limit (${config.max_domains}). Stopping.`);
+          await this.db.appendJobLog(
+            jobId,
+            `Reached max domain limit (${config.max_domains}). Stopping.`
+          );
           break;
         }
 
         const hopHeader = config.enabled
           ? `Hop ${hop}/${depthLabel}: pivoting ${currentWave.length} target(s)...`
           : `Hop 1: pivoting ${currentWave.length} target(s)...`;
-        this.db.appendJobLog(jobId, hopHeader);
-        this.emitJob(jobId);
+        await this.db.appendJobLog(jobId, hopHeader);
+        await this.emitJob(jobId);
 
         const waveNewIds: number[] = [];
         const traversedExisting: DomainItem[] = [];
@@ -410,15 +429,15 @@ export class JobManager {
 
               if (hop === 1) {
                 for (const line of res.logs) {
-                  this.db.appendJobLog(jobId, line);
+                  await this.db.appendJobLog(jobId, line);
                 }
               } else {
                 for (const line of res.logs) {
-                  if (
-                    res.candidates.length > 0 ||
-                    /429|403|failed|error/i.test(line)
-                  ) {
-                    this.db.appendJobLog(jobId, `[Hop ${hop} · ${node.normalizedDomain}] ${line}`);
+                  if (res.candidates.length > 0 || /429|403|failed|error/i.test(line)) {
+                    await this.db.appendJobLog(
+                      jobId,
+                      `[Hop ${hop} · ${node.normalizedDomain}] ${line}`
+                    );
                   }
                 }
               }
@@ -429,7 +448,7 @@ export class JobManager {
             if (signal.aborted) break;
             if (config.enabled && totalNew >= config.max_domains) break;
 
-            const ins = this.db.insertDomainIgnore({
+            const ins = await this.db.insertDomainIgnore({
               normalized_domain: c.normalized_domain,
               original_url: c.original_url,
               source_type: c.source_type,
@@ -449,7 +468,7 @@ export class JobManager {
                 !dedupe.pivotedDomains.has(c.normalized_domain) &&
                 !traversedKeys.has(c.normalized_domain)
               ) {
-                const existing = this.db.getDomainByNormalized(c.normalized_domain);
+                const existing = await this.db.getDomainByNormalized(c.normalized_domain);
                 if (
                   existing &&
                   (qualifiesForFullExpansion(existing) || qualifiesForBridgeExpansion(existing))
@@ -462,17 +481,17 @@ export class JobManager {
           }
         }
 
-        this.db.updateJob(jobId, {
+        await this.db.updateJob(jobId, {
           total_items: totalTargets,
           found_new: totalNew,
           skipped_duplicate: totalDuplicates,
         });
-        this.db.appendJobLog(
+        await this.db.appendJobLog(
           jobId,
           `Hop ${hop} discovery: +${waveNewIds.length} new domain(s) queued (total new: ${totalNew}, duplicates skipped: ${totalDuplicates}).`
         );
-        this.emitJob(jobId);
-        this.emitCounts();
+        await this.emitJob(jobId);
+        await this.emitCounts();
 
         if (signal.aborted) break;
 
@@ -492,11 +511,14 @@ export class JobManager {
         if (!config.enabled || signal.aborted) break;
 
         if (config.max_depth > 0 && hop >= config.max_depth) {
-          this.db.appendJobLog(jobId, `Reached max depth (${config.max_depth}). Stopping.`);
+          await this.db.appendJobLog(jobId, `Reached max depth (${config.max_depth}). Stopping.`);
           break;
         }
         if (totalNew >= config.max_domains) {
-          this.db.appendJobLog(jobId, `Reached max domain limit (${config.max_domains}). Stopping.`);
+          await this.db.appendJobLog(
+            jobId,
+            `Reached max domain limit (${config.max_domains}). Stopping.`
+          );
           break;
         }
 
@@ -527,13 +549,13 @@ export class JobManager {
 
         currentWave = nextWave;
         if (currentWave.length === 0) {
-          this.db.appendJobLog(jobId, 'All branches exhausted — reached root domains.');
+          await this.db.appendJobLog(jobId, 'All branches exhausted — reached root domains.');
         }
       }
 
       if (signal.aborted) {
-        this.db.appendJobLog(jobId, `Stopped by user after ${totalNew} new domain(s).`);
-        this.db.updateJob(jobId, {
+        await this.db.appendJobLog(jobId, `Stopped by user after ${totalNew} new domain(s).`);
+        await this.db.updateJob(jobId, {
           status: 'cancelled',
           processed_items: totalProcessed,
           found_new: totalNew,
@@ -541,11 +563,11 @@ export class JobManager {
           finished: true,
         });
       } else {
-        this.db.appendJobLog(
+        await this.db.appendJobLog(
           jobId,
           `Pivot completed: ${totalNew} new domain(s) discovered, ${totalDuplicates} duplicate(s) skipped.`
         );
-        this.db.updateJob(jobId, {
+        await this.db.updateJob(jobId, {
           status: 'completed',
           processed_items: totalProcessed,
           found_new: totalNew,
@@ -553,23 +575,23 @@ export class JobManager {
           finished: true,
         });
       }
-      this.emitJob(jobId);
-      this.emitCounts();
+      await this.emitJob(jobId);
+      await this.emitCounts();
     } catch (err) {
       if (signal.aborted) {
-        this.db.updateJob(jobId, { status: 'cancelled', finished: true });
-        this.emitJob(jobId);
-        this.emitCounts();
+        await this.db.updateJob(jobId, { status: 'cancelled', finished: true });
+        await this.emitJob(jobId);
+        await this.emitCounts();
         return;
       }
       const msg = err instanceof Error ? err.message : String(err);
-      this.db.appendJobLog(jobId, `Pivot error: ${msg}`);
-      this.db.updateJob(jobId, {
+      await this.db.appendJobLog(jobId, `Pivot error: ${msg}`);
+      await this.db.updateJob(jobId, {
         status: 'failed',
         error_message: msg,
         finished: true,
       });
-      this.emitJob(jobId);
+      await this.emitJob(jobId);
     }
   }
 
@@ -582,9 +604,9 @@ export class JobManager {
   ): Promise<DomainItem[]> {
     if (domainIds.length === 0) return [];
 
-    const settings = this.db.getSettings();
-    const keywords = this.db.listKeywords(true);
-    const blacklistSet = this.db.getBlacklistSet();
+    const settings = await this.db.getSettings();
+    const keywords = await this.db.listKeywords(true);
+    const blacklistSet = await this.db.getBlacklistSet();
     const concurrency = Math.max(1, settings.concurrency);
 
     let index = 0;
@@ -596,13 +618,13 @@ export class JobManager {
         const domainId = domainIds[currentIdx];
         if (domainId === undefined) break;
 
-        const row = this.db.getDomainById(domainId);
+        const row = await this.db.getDomainById(domainId);
         if (!row) {
           addProcessed(1);
           continue;
         }
 
-        this.db.markDomainChecking(domainId);
+        await this.db.markDomainChecking(domainId);
         try {
           const result = await this.validateDomainFn(row, {
             settings,
@@ -610,13 +632,13 @@ export class JobManager {
             blacklistSet,
             trustPositif: this.trustPositif,
           });
-          const updated = this.db.updateDomainValidation(domainId, result);
+          const updated = await this.db.updateDomainValidation(domainId, result);
           if (updated) {
             validatedItems.push(updated);
             this.emit({ type: 'domain_update', domain: updated });
           }
         } catch (err) {
-          const updated = this.db.updateDomainValidation(domainId, {
+          const updated = await this.db.updateDomainValidation(domainId, {
             health_status: 'dead',
             final_url: null,
             redirect_chain: [],
@@ -639,9 +661,9 @@ export class JobManager {
         addProcessed(1);
         const totalDone = getTotalProcessed();
         if (totalDone % 3 === 0 || index >= domainIds.length) {
-          this.db.updateJob(jobId, { processed_items: totalDone });
-          this.emitJob(jobId);
-          this.emitCounts();
+          await this.db.updateJob(jobId, { processed_items: totalDone });
+          await this.emitJob(jobId);
+          await this.emitCounts();
         }
       }
     };
@@ -649,9 +671,9 @@ export class JobManager {
     const workers = Array.from({ length: Math.min(concurrency, domainIds.length) }, () => worker());
     await Promise.all(workers);
 
-    this.db.updateJob(jobId, { processed_items: getTotalProcessed() });
-    this.emitJob(jobId);
-    this.emitCounts();
+    await this.db.updateJob(jobId, { processed_items: getTotalProcessed() });
+    await this.emitJob(jobId);
+    await this.emitCounts();
 
     return validatedItems;
   }
@@ -662,9 +684,9 @@ export class JobManager {
     signal?: AbortSignal
   ): Promise<void> {
     if (domainIds.length === 0) {
-      this.db.updateJob(jobId, { status: 'completed', finished: true });
-      this.emitJob(jobId);
-      this.emitCounts();
+      await this.db.updateJob(jobId, { status: 'completed', finished: true });
+      await this.emitJob(jobId);
+      await this.emitCounts();
       return;
     }
 
@@ -680,21 +702,27 @@ export class JobManager {
     );
 
     if (signal?.aborted) {
-      this.db.appendJobLog(jobId, `Validation stopped by user (${processed}/${domainIds.length}).`);
-      this.db.updateJob(jobId, {
+      await this.db.appendJobLog(
+        jobId,
+        `Validation stopped by user (${processed}/${domainIds.length}).`
+      );
+      await this.db.updateJob(jobId, {
         status: 'cancelled',
         processed_items: processed,
         finished: true,
       });
     } else {
-      this.db.appendJobLog(jobId, `Validation finished (${processed}/${domainIds.length} domains).`);
-      this.db.updateJob(jobId, {
+      await this.db.appendJobLog(
+        jobId,
+        `Validation finished (${processed}/${domainIds.length} domains).`
+      );
+      await this.db.updateJob(jobId, {
         status: 'completed',
         processed_items: processed,
         finished: true,
       });
     }
-    this.emitJob(jobId);
-    this.emitCounts();
+    await this.emitJob(jobId);
+    await this.emitCounts();
   }
 }
